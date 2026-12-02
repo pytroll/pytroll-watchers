@@ -348,12 +348,23 @@ def test_an_order_still_processing_is_not_completed():
     assert not is_completed(dict(_recorded_order(), order_status="Processing"))
 
 
-@responses.activate
 def test_get_order_gives_the_order():
     """Test that getting an order gives the order of RRD's answer."""
+    assert _get_order_answered_with(_recorded_order_answer()) == _recorded_order()
+
+
+def test_get_order_raises_when_rrd_reports_an_error():
+    """Test that an error getting an order is raised."""
+    with pytest.raises(RRDError, match="Order not found"):
+        _get_order_answered_with({"error": True, "message": "Order not found"})
+
+
+@responses.activate
+def _get_order_answered_with(answer):
+    """Get order 9864, with RRD giving the answer."""
     _stub_token()
-    responses.get(BASE_URL + "/dred/mw/order/9864", json=_recorded_order_answer())
-    assert _requester().get_order("9864") == _recorded_order()
+    responses.get(BASE_URL + "/dred/mw/order/9864", json=answer)
+    return _requester().get_order("9864")
 
 
 def _recorded_order():

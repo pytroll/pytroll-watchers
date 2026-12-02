@@ -18,10 +18,11 @@ class RRDRequests:
 
     def _post(self, endpoint, payload=None):
         """Post the payload to the endpoint, and raise the error RRD reports if any."""
-        result = self._oauth.post(BASE_URL + endpoint, payload)
-        if _reports_an_error(result):
-            raise RRDError(result["message"])
-        return result
+        return _checked(self._oauth.post(BASE_URL + endpoint, payload))
+
+    def _get(self, endpoint):
+        """Get from the endpoint, and raise the error RRD reports if any."""
+        return _checked(self._oauth.get(BASE_URL + endpoint))
 
     def get_profile(self):
         """Get the profile."""
@@ -52,11 +53,18 @@ class RRDRequests:
 
     def get_order(self, order_id):
         """Get the order."""
-        return self._oauth.get(BASE_URL + "/dred/mw/order/" + str(order_id))["order"]
+        return self._get(f"/dred/mw/order/{order_id}")["order"]
 
     def get_download(self, scene_id):
         """Get the download link."""
         return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0")
+
+def _checked(result):
+    """Raise the error RRD reports in the result if any, otherwise return the result."""
+    if _reports_an_error(result):
+        raise RRDError(result["message"])
+    return result
+
 
 def _reports_an_error(result):
     """Tell if RRD reports an error.
