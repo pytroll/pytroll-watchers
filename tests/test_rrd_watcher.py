@@ -322,6 +322,15 @@ def test_place_order_adds_the_items_found_to_the_cart_with_the_search_request():
 
 
 @responses.activate
+def test_place_order_leaves_out_the_collections_where_nothing_was_found():
+    """Test that only the collections with items are added to the cart."""
+    ordering = _stub_ordering()
+    found = FOUND_IN_COLLECTION_1 + [{"collection_id": 13, "items": []}]
+    place_order(_requester(), SEARCH_REQUEST, found, ORDER_CONFIG)
+    assert _sent_json(ordering["add_to_cart"])["collections"] == FOUND_IN_COLLECTION_1
+
+
+@responses.activate
 def test_place_order_empties_the_cart_before_adding_the_items_found():
     """Test that the cart is emptied first, so that leftovers of earlier attempts are not ordered."""
     ordering = _stub_ordering()
