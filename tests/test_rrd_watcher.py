@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 import pytest
 import responses
 from freezegun import freeze_time
+from posttroll.message import Message
+from posttroll.testing import patched_publisher
 from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth, token_url
@@ -23,6 +25,7 @@ from pytroll_watchers.rrd_watcher import (
     create_search_dict,
     download_links,
     file_generator,
+    file_publisher,
     group_by_acquisition,
     is_completed,
     place_order,
@@ -641,9 +644,25 @@ def _order_of(*scenes, status):
 def test_file_generator_publishes_the_new_data():
     """Test that the file generator polls RRD with the configuration, and publishes the new data."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
-    generator = file_generator(filter=dict(SEARCH_FILTER, collections=[1]), rrd_auth=AUTH, order=ORDER_CONFIG,
-                               polling_interval=dict(seconds=0), start_from=dict(hours=1))
+    generator = file_generator(**FS_CONFIG)
     assert [metadata for _, metadata in generator] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_publisher_publishes_the_new_data():
+    """Test that the new data is published as a posttroll message."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    config = dict(fs_config=FS_CONFIG,
+                  publisher_config=dict(name="rrd_watcher", nameservers=False, port=1979),
+                  message_config=dict(subject="/segment/sar/", atype="file"))
+    with patched_publisher() as messages:
+        file_publisher(config)
+    assert Message.decode(messages[0]).data["platform_name"] == "TSX-1"
+
+
+FS_CONFIG = dict(filter=dict(SEARCH_FILTER, collections=[1]), rrd_auth=AUTH, order=ORDER_CONFIG,
+                 polling_interval=dict(seconds=0), start_from=dict(hours=1))
 
 
 def _stub_rrd_with_the_recorded_scene_newly_archived():

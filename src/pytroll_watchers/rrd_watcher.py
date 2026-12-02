@@ -8,6 +8,7 @@ from upath import UPath
 
 from pytroll_watchers.common import run_every
 from pytroll_watchers.dataspace_watcher import get_oauth
+from pytroll_watchers.publisher import file_publisher_from_generator
 
 logger = logging.getLogger(__name__)
 
@@ -295,3 +296,8 @@ def file_generator(filter, rrd_auth, order, polling_interval, start_from):  # no
                        datetime.now(timezone.utc) - timedelta(**start_from))
     for _ in run_every(polling_interval):
         yield from poller.poll(datetime.now(timezone.utc))
+
+
+def file_publisher(config):
+    """Publish the new data of RRD, as configured in the fs_config section, with the other sections of the config."""
+    return file_publisher_from_generator(file_generator(**config["fs_config"]), config)
