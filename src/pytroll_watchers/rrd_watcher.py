@@ -318,6 +318,7 @@ class RRDPoller:
         """Order the data archived since the last poll, and add the order to the pending ones."""
         sensed_since = now - SENSING_LOOKBACK
         archived_until = now - self._polling_interval
+        logger.info(f"Looking for data archived between {self._archived_since} and {archived_until}")
         found = search_collections(self._requester, self._search_filter, sensed_since, now)
         new = archived_between(found, self._archived_since, archived_until)
         request = create_search_dict(sensed_since, now, self._search_filter["collections"],

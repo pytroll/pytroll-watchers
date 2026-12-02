@@ -1,5 +1,6 @@
 """Tests for the rrd watcher."""
 import json
+import logging
 import os
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
@@ -621,6 +622,15 @@ def test_polling_publishes_a_scene_later_when_its_links_cannot_be_got():
     list(poller.poll(WINDOW_END))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
     assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+def test_polling_logs_the_archiving_window_it_looks_at(caplog):
+    """Test that each poll tells which archiving times it looks for new data in."""
+    _stub_rrd_search({"json": NOTHING_FOUND})
+    with caplog.at_level(logging.INFO):
+        list(_poller().poll(WINDOW_END))
+    assert "Looking for data archived between 2026-11-30 08:00:00+00:00 and 2026-11-30 08:55:00+00:00" in caplog.text
 
 
 @responses.activate
