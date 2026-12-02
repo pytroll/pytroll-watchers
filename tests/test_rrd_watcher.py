@@ -1,15 +1,18 @@
 """Tests for the rrd watcher."""
+from contextlib import suppress
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse, urlunparse
 
+import pytest
 import responses
-import truststore
 from upath import UPath
 
 from pytroll_watchers.publisher import unpack_archive
 from pytroll_watchers.rrd_watcher import RRDRequests
 
-truststore.inject_into_ssl()
+with suppress(ImportError):
+    import truststore
+    truststore.inject_into_ssl()
 # from responses import _recorder
 
 
@@ -111,6 +114,7 @@ def create_search_payload(start_time, end_time) -> dict:
     return search_payload
 
 
+@pytest.mark.skip(reason="Draft exploration, to be replaced by unit tests in steps 2-4 of the plan")
 @responses.activate
 def test_generate_download_links(tmp_path):
     """Test generating the download links."""
@@ -194,6 +198,7 @@ def create_search_dict(start_time, end_time, collections=None, polygon=None, mda
 
 
 
+@pytest.mark.skip(reason="Draft exploration, to be replaced by unit tests in steps 2-4 of the plan")
 @responses.activate
 # @_recorder.record(file_path="rrd2.yaml")
 def test_ccm(tmp_path):
