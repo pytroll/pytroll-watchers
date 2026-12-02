@@ -2,6 +2,8 @@
 
 import os
 import tarfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from shutil import make_archive
 from zipfile import ZipFile
 
@@ -299,6 +301,45 @@ def test_unpacking_archives_of_inferred_formats(tmp_path):
                                            message_config=message_settings,
                                            data_config=dict(unpack=dict(format="infer"))))
     assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif", "image_hv.tif"]
+
+
+def test_fetching_the_files_of_a_message_at_once(tmp_path, server_expecting_simultaneous_requests):
+    """Test that the files of a message are fetched simultaneously, as signed links can expire quickly."""
+    server = server_expecting_simultaneous_requests
+    paths = [UPath(f"{server}/scene_{polarization}.tif") for polarization in ("hh", "hv")]
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[paths, dict()]],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(fetch=dict(destination=str(tmp_path)))))
+    assert _uids_in(Message.decode(messages[0])) == ["scene_hh.tif", "scene_hv.tif"]
+
+
+@pytest.fixture
+def server_expecting_simultaneous_requests():
+    """Run a local http server answering two requests only when both arrived, like links expiring after a while."""
+    barrier = threading.Barrier(2, timeout=2)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                self.send_error(503)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", "4")
+            self.end_headers()
+            self.wfile.write(b"data")
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
 
 
 def _publish_polarizations_as_one_message(directory, data_config):
