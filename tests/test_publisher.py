@@ -342,6 +342,28 @@ def server_expecting_simultaneous_requests():
     server.shutdown()
 
 
+def test_failures_to_publish_are_handed_to_the_generator(tmp_path):
+    """Test that a failure to publish a file is given to the generator, eg so that it can retry later."""
+    existing_file = tmp_path / "existing.tif"
+    existing_file.write_bytes(b"data")
+    destination = tmp_path / "fetched"
+    destination.mkdir()
+
+    def generator_handling_failures():
+        try:
+            yield UPath("file://" + str(tmp_path / "missing.tif")), dict()
+        except FileNotFoundError:
+            yield UPath("file://" + str(existing_file)), dict()
+
+    message_settings = dict(subject="/segment/sar/", atype="file", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator(generator_handling_failures(),
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(fetch=dict(destination=str(destination)))))
+    assert [Message.decode(message).data["uid"] for message in messages] == ["existing.tif"]
+
+
 def _publish_polarizations_as_one_message(directory, data_config):
     """Publish the archives of two polarizations as one message, and return it."""
     paths = [UPath("file://" + str(_create_tar_gz(directory, polarization))) for polarization in ("hh", "hv")]

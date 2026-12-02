@@ -69,10 +69,23 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
 
 
     with closing(publisher):
-        for file_item, file_metadata in generator:
-            msg = _create_message(file_item, file_metadata, config)
+        for msg in _messages(generator, config):
             logger.info(f"Sending {str(msg)}")
             publisher.send(str(msg))
+
+
+def _messages(generator, config):
+    """Generate the messages of the items of the generator, handing the failures to create them back to it."""
+    items = iter(generator)
+    item = next(items, None)
+    while item is not None:
+        try:
+            message = _create_message(*item, config)
+        except Exception as err:
+            item = items.throw(err)
+            continue
+        yield message
+        item = next(items, None)
 
 
 def _create_message(file_item, file_metadata, config):
