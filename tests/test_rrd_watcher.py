@@ -476,6 +476,11 @@ def test_acquisition_metadata_has_the_polarizations_of_all_the_scenes():
     assert acquisition_metadata([hh_scene, hv_scene])["polarizations"] == ["HH", "HV"]
 
 
+def test_acquisition_metadata_has_the_instrument_mode():
+    """Test that the metadata of an acquisition has the instrument mode."""
+    assert _recorded_acquisition_metadata()["instrument_mode"] == "SAR_WS_S"
+
+
 def _recorded_acquisition_metadata():
     """Get the metadata of the acquisition of the recorded scene."""
     return acquisition_metadata([_recorded_scene()])

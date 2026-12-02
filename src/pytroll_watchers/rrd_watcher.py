@@ -182,7 +182,8 @@ def acquisition_metadata(scenes):
             "sensor": properties["instrument"].lower(),
             "start_time": datetime.fromisoformat(properties["start_datetime"]),
             "end_time": datetime.fromisoformat(properties["end_datetime"]),
-            "polarizations": _polarizations_of(scenes)}
+            "polarizations": _polarizations_of(scenes),
+            "instrument_mode": properties["sar:instrument_mode"]}
 
 
 def _polarizations_of(scenes):
