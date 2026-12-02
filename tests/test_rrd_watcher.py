@@ -9,7 +9,14 @@ from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth, token_url
 from pytroll_watchers.publisher import unpack_archive
-from pytroll_watchers.rrd_watcher import BASE_URL, RRDError, RRDRequests, create_search_dict, to_rrd_time
+from pytroll_watchers.rrd_watcher import (
+    BASE_URL,
+    RRDError,
+    RRDRequests,
+    create_search_dict,
+    search_collections,
+    to_rrd_time,
+)
 
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
 ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
@@ -271,16 +278,45 @@ def test_search_raises_when_rrd_refuses_the_request():
                               status=401)
 
 
-
 def test_search_raises_when_the_gateway_refuses_the_request():
     """Test that a refusal with an empty body, as the gateway does for an invalid search, is raised."""
     with pytest.raises(RRDError):
         _search_answered_with(body="", status=401, content_type="text/plain")
 
 
+def test_search_collections_searches_each_collection_separately():
+    """Test that each collection is searched on its own, so that the items found keep their collection id."""
+    found = _search_collections_answered_with([1, 13], _found({"id": "scene_1"}), _found({"id": "scene_13"}))
+    assert found == [{"collection_id": 1, "items": [{"id": "scene_1"}]},
+                     {"collection_id": 13, "items": [{"id": "scene_13"}]}]
+
+
+@responses.activate
+def _search_collections_answered_with(collections, *answers):
+    """Search the collections, with RRD giving the provided answers in turn."""
+    _stub_rrd_search(*({"json": answer} for answer in answers))
+    search_filter = {"collections": collections,
+                     "polygon": [[9.0, 60.0], [16.0, 60.0], [16.0, 63.0], [9.0, 60.0]],
+                     "metadata": {"metadata_source": ["ROLLING_ARCHIVE"]}}
+    requester = RRDRequests(dict(username="user", password="pass"))  # noqa: S106
+    return search_collections(requester, search_filter, datetime(2026, 11, 30, 4, tzinfo=timezone.utc),
+                              datetime(2026, 11, 30, 5, tzinfo=timezone.utc))
+
+
+def _found(*features):
+    """Build the answer of RRD to a search finding the features."""
+    return dict(NOTHING_FOUND, features=list(features), numberReturned=len(features), error="false")
+
+
 @responses.activate
 def _search_answered_with(**answer):
     """Search, with RRD giving the provided answer (arguments for `responses.post`)."""
-    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
-    responses.post(BASE_URL + "/sor/mw/search", **answer)
+    _stub_rrd_search(answer)
     return RRDRequests(dict(username="user", password="pass")).search({})  # noqa: S106
+
+
+def _stub_rrd_search(*answers):
+    """Make RRD give a token, then the provided answers to searches in turn (arguments for `responses.post`)."""
+    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
+    for answer in answers:
+        responses.post(BASE_URL + "/sor/mw/search", **answer)

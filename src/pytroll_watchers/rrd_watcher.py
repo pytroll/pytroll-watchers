@@ -131,3 +131,17 @@ def create_search_dict(start_time, end_time, collections=None, polygon=None, mda
     if polygon:
         search["intersects"] = {"type": "Polygon", "coordinates": [polygon]}
     return search
+
+
+def search_collections(requester, search_filter, start_time, end_time):
+    """Search each collection of the filter, and group the items found by collection."""
+    return [{"collection_id": collection_id,
+             "items": _search_collection(requester, collection_id, search_filter, start_time, end_time)}
+            for collection_id in search_filter["collections"]]
+
+
+def _search_collection(requester, collection_id, search_filter, start_time, end_time):
+    """Search one collection with the filter, and return the items found."""
+    payload = create_search_dict(start_time, end_time, [collection_id], search_filter["polygon"],
+                                 search_filter["metadata"])
+    return requester.search(payload)["features"]
