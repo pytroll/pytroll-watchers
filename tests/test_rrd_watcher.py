@@ -481,6 +481,11 @@ def test_acquisition_metadata_has_the_instrument_mode():
     assert _recorded_acquisition_metadata()["instrument_mode"] == "SAR_WS_S"
 
 
+def test_acquisition_metadata_has_the_boundary():
+    """Test that the metadata of an acquisition has its footprint as boundary."""
+    assert _recorded_acquisition_metadata()["boundary"] == _recorded_scene()["item"]["geometry"]
+
+
 def _recorded_acquisition_metadata():
     """Get the metadata of the acquisition of the recorded scene."""
     return acquisition_metadata([_recorded_scene()])

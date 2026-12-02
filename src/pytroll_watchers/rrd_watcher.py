@@ -177,13 +177,15 @@ def _acquisition_of(scene):
 
 def acquisition_metadata(scenes):
     """Get the metadata of the acquisition the scenes come from."""
-    properties = scenes[0]["item"]["properties"]
+    first_item = scenes[0]["item"]
+    properties = first_item["properties"]
     return {"platform_name": properties["platform"],
             "sensor": properties["instrument"].lower(),
             "start_time": datetime.fromisoformat(properties["start_datetime"]),
             "end_time": datetime.fromisoformat(properties["end_datetime"]),
             "polarizations": _polarizations_of(scenes),
-            "instrument_mode": properties["sar:instrument_mode"]}
+            "instrument_mode": properties["sar:instrument_mode"],
+            "boundary": first_item["geometry"]}
 
 
 def _polarizations_of(scenes):
