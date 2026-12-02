@@ -82,10 +82,17 @@ def _messages(generator, config):
         try:
             message = _create_message(*item, config)
         except Exception as err:
+            if not _can_handle_failures(items):
+                raise
             item = items.throw(err)
             continue
         yield message
         item = next(items, None)
+
+
+def _can_handle_failures(items):
+    """Tell if failures can be handed to the items, ie if they come from a generator."""
+    return hasattr(items, "throw")
 
 
 def _create_message(file_item, file_metadata, config):

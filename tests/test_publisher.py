@@ -364,6 +364,16 @@ def test_failures_to_publish_are_handed_to_the_generator(tmp_path):
     assert [Message.decode(message).data["uid"] for message in messages] == ["existing.tif"]
 
 
+def test_failures_to_publish_items_of_a_list_are_raised(tmp_path):
+    """Test that a failure to publish an item is raised when the items do not come from a generator."""
+    message_settings = dict(subject="/segment/sar/", atype="file", data=dict(sensor="sar"))
+    with patched_publisher(), pytest.raises(FileNotFoundError):
+        file_publisher_from_generator([(UPath("file://" + str(tmp_path / "missing.tif")), dict())],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(fetch=dict(destination=str(tmp_path)))))
+
+
 def _publish_polarizations_as_one_message(directory, data_config):
     """Publish the archives of two polarizations as one message, and return it."""
     paths = [UPath("file://" + str(_create_tar_gz(directory, polarization))) for polarization in ("hh", "hv")]
