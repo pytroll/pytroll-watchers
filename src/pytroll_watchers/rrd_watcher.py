@@ -181,4 +181,10 @@ def acquisition_metadata(scenes):
     return {"platform_name": properties["platform"],
             "sensor": properties["instrument"].lower(),
             "start_time": datetime.fromisoformat(properties["start_datetime"]),
-            "end_time": datetime.fromisoformat(properties["end_datetime"])}
+            "end_time": datetime.fromisoformat(properties["end_datetime"]),
+            "polarizations": _polarizations_of(scenes)}
+
+
+def _polarizations_of(scenes):
+    """Get the polarizations of all the scenes."""
+    return [polarization for scene in scenes for polarization in scene["item"]["properties"]["sar:polarizations"]]

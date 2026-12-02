@@ -469,6 +469,13 @@ def test_acquisition_metadata_has_the_end_time():
     assert end_time == datetime(2026, 11, 30, 4, 49, 26, 615000, tzinfo=timezone.utc)
 
 
+def test_acquisition_metadata_has_the_polarizations_of_all_the_scenes():
+    """Test that the metadata of an acquisition has the polarizations of all its scenes."""
+    hh_scene = _recorded_scene()
+    hv_scene = _scene_with(hh_scene, **{"sar:polarizations": ["HV"]})
+    assert acquisition_metadata([hh_scene, hv_scene])["polarizations"] == ["HH", "HV"]
+
+
 def _recorded_acquisition_metadata():
     """Get the metadata of the acquisition of the recorded scene."""
     return acquisition_metadata([_recorded_scene()])
@@ -476,8 +483,13 @@ def _recorded_acquisition_metadata():
 
 def _scene_acquired(scene, platform, time):
     """Copy the scene, as acquired by the platform at the time."""
-    properties = dict(scene["item"]["properties"], platform=platform, datetime=time)
-    return dict(scene, scene_id=scene["scene_id"] + 1, item=dict(scene["item"], properties=properties))
+    return _scene_with(scene, platform=platform, datetime=time)
+
+
+def _scene_with(scene, **properties):
+    """Copy the scene as another scene, with the item properties changed."""
+    item = dict(scene["item"], properties=dict(scene["item"]["properties"], **properties))
+    return dict(scene, scene_id=scene["scene_id"] + 1, item=item)
 
 
 def _recorded_scene():
