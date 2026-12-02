@@ -158,3 +158,16 @@ def _parameters_keeping_plus_signs(query):
     """Get the parameters of the query, without mistaking plus signs for spaces as form decoding does."""
     pairs = (parameter.split("=", 1) for parameter in query.split("&"))
     return {key: unquote(value) for key, value in pairs}
+
+
+def group_by_acquisition(scenes):
+    """Group the scenes of the same acquisition, eg the different polarizations of a SAR acquisition."""
+    groups = {}
+    for scene in scenes:
+        groups.setdefault(_acquisition_of(scene), []).append(scene)
+    return list(groups.values())
+
+
+def _acquisition_of(scene):
+    """Identify the acquisition the scene comes from."""
+    return scene["item"]["properties"]["datetime"]

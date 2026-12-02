@@ -18,6 +18,7 @@ from pytroll_watchers.rrd_watcher import (
     available_scenes,
     create_search_dict,
     download_links,
+    group_by_acquisition,
     is_completed,
     place_order,
     search_collections,
@@ -421,6 +422,27 @@ def _download_links_answered_with(*answers):
 def _link_to(signed_url):
     """Build the answer of RRD giving the signed url to download a file."""
     return {"error": False, "download": signed_url}
+
+
+def test_scenes_of_the_same_acquisition_are_grouped():
+    """Test that the scenes of the polarizations of one acquisition are grouped, to be published together."""
+    hh_scene = available_scenes(_recorded_order())[0]
+    properties = hh_scene["item"]["properties"]
+    hv_scene = _scene_acquired(hh_scene, properties["platform"], properties["datetime"])
+    assert group_by_acquisition([hh_scene, hv_scene]) == [[hh_scene, hv_scene]]
+
+
+def test_scenes_of_acquisitions_at_different_times_are_not_grouped():
+    """Test that scenes acquired at different times are kept apart."""
+    scene = available_scenes(_recorded_order())[0]
+    later_scene = _scene_acquired(scene, scene["item"]["properties"]["platform"], "2026-11-30T05:49:12.117Z")
+    assert group_by_acquisition([scene, later_scene]) == [[scene], [later_scene]]
+
+
+def _scene_acquired(scene, platform, time):
+    """Copy the scene, as acquired by the platform at the time."""
+    properties = dict(scene["item"]["properties"], platform=platform, datetime=time)
+    return dict(scene, scene_id=scene["scene_id"] + 1, item=dict(scene["item"], properties=properties))
 
 
 def _recorded_order():
