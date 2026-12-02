@@ -15,6 +15,7 @@ from pytroll_watchers.rrd_watcher import (
     BASE_URL,
     RRDError,
     RRDRequests,
+    acquisition_metadata,
     available_scenes,
     create_search_dict,
     download_links,
@@ -444,6 +445,33 @@ def test_scenes_of_different_platforms_are_not_grouped():
     scene = _recorded_scene()
     other_platform_scene = _scene_acquired(scene, "TDX-1", scene["item"]["properties"]["datetime"])
     assert group_by_acquisition([scene, other_platform_scene]) == [[scene], [other_platform_scene]]
+
+
+def test_acquisition_metadata_has_the_platform_name():
+    """Test that the metadata of an acquisition has the platform name."""
+    assert _recorded_acquisition_metadata()["platform_name"] == "TSX-1"
+
+
+def test_acquisition_metadata_has_the_sensor():
+    """Test that the metadata of an acquisition has the sensor."""
+    assert _recorded_acquisition_metadata()["sensor"] == "sar"
+
+
+def test_acquisition_metadata_has_the_start_time():
+    """Test that the metadata of an acquisition has the start time."""
+    start_time = _recorded_acquisition_metadata()["start_time"]
+    assert start_time == datetime(2026, 11, 30, 4, 48, 57, 617000, tzinfo=timezone.utc)
+
+
+def test_acquisition_metadata_has_the_end_time():
+    """Test that the metadata of an acquisition has the end time."""
+    end_time = _recorded_acquisition_metadata()["end_time"]
+    assert end_time == datetime(2026, 11, 30, 4, 49, 26, 615000, tzinfo=timezone.utc)
+
+
+def _recorded_acquisition_metadata():
+    """Get the metadata of the acquisition of the recorded scene."""
+    return acquisition_metadata([_recorded_scene()])
 
 
 def _scene_acquired(scene, platform, time):

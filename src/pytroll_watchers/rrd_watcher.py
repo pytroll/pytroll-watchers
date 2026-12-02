@@ -1,4 +1,5 @@
 """Watcher for Copernicus RRD data."""
+from datetime import datetime
 from urllib.parse import unquote
 
 from requests.exceptions import JSONDecodeError
@@ -172,3 +173,12 @@ def _acquisition_of(scene):
     """Identify the acquisition the scene comes from."""
     properties = scene["item"]["properties"]
     return properties["platform"], properties["datetime"]
+
+
+def acquisition_metadata(scenes):
+    """Get the metadata of the acquisition the scenes come from."""
+    properties = scenes[0]["item"]["properties"]
+    return {"platform_name": properties["platform"],
+            "sensor": properties["instrument"].lower(),
+            "start_time": datetime.fromisoformat(properties["start_datetime"]),
+            "end_time": datetime.fromisoformat(properties["end_datetime"])}
