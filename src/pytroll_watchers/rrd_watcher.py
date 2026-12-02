@@ -170,4 +170,5 @@ def group_by_acquisition(scenes):
 
 def _acquisition_of(scene):
     """Identify the acquisition the scene comes from."""
-    return scene["item"]["properties"]["datetime"]
+    properties = scene["item"]["properties"]
+    return properties["platform"], properties["datetime"]
