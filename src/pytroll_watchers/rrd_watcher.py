@@ -192,3 +192,14 @@ def acquisition_metadata(scenes):
 def _polarizations_of(scenes):
     """Get the polarizations of all the scenes."""
     return [polarization for scene in scenes for polarization in scene["item"]["properties"]["sar:polarizations"]]
+
+
+def archived_between(found, since, until):
+    """Keep the items found that were archived after `since` and until `until`."""
+    return [dict(collection, items=[item for item in collection["items"] if _archiving_time(item) > since])
+            for collection in found]
+
+
+def _archiving_time(item):
+    """Get the time the item was archived at."""
+    return datetime.fromisoformat(item["properties"]["ra:archiving_date"])

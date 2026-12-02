@@ -16,6 +16,7 @@ from pytroll_watchers.rrd_watcher import (
     RRDError,
     RRDRequests,
     acquisition_metadata,
+    archived_between,
     available_scenes,
     create_search_dict,
     download_links,
@@ -32,6 +33,8 @@ ARCHIVE_URL = ("https://rrd-ra-general-prod.obs.eu-nl.otc.t-systems.com/"
 SIGNATURE_QUERY = ("X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261202T124300Z&X-Amz-SignedHeaders=host"
                    "&X-Amz-Credential=DUMMYKEY%2F20261202%2Feu-central-1%2Fs3%2Faws4_request"
                    "&X-Amz-Expires=60&X-Amz-Signature=0123456789abcdef")
+WINDOW_START = datetime(2026, 11, 30, 8, tzinfo=timezone.utc)
+WINDOW_END = datetime(2026, 11, 30, 9, tzinfo=timezone.utc)
 ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
 SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z"}
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
@@ -489,6 +492,24 @@ def test_acquisition_metadata_has_the_boundary():
 def test_acquisition_metadata_has_the_collection_id():
     """Test that the metadata of an acquisition has the id of its RRD collection."""
     assert _recorded_acquisition_metadata()["collection_id"] == 1
+
+
+def test_items_archived_in_the_time_window_are_kept():
+    """Test that the items archived in the time window are kept."""
+    found = [{"collection_id": 1, "items": [_archived_at("2026-11-30T08:19:46.576Z")]}]
+    assert archived_between(found, WINDOW_START, WINDOW_END) == found
+
+
+def test_items_archived_before_the_time_window_are_left_out():
+    """Test that the items archived before the time window, ie already handled, are left out."""
+    new_item = _archived_at("2026-11-30T08:19:46.576Z")
+    found = [{"collection_id": 1, "items": [_archived_at("2026-11-30T07:59:59.999Z"), new_item]}]
+    assert archived_between(found, WINDOW_START, WINDOW_END) == [{"collection_id": 1, "items": [new_item]}]
+
+
+def _archived_at(archiving_date):
+    """Build an item archived at the date."""
+    return {"id": f"item_archived_at_{archiving_date}", "properties": {"ra:archiving_date": archiving_date}}
 
 
 def _recorded_acquisition_metadata():
