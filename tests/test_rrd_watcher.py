@@ -507,6 +507,13 @@ def test_items_archived_before_the_time_window_are_left_out():
     assert archived_between(found, WINDOW_START, WINDOW_END) == [{"collection_id": 1, "items": [new_item]}]
 
 
+def test_items_archived_after_the_time_window_are_left_out():
+    """Test that the items archived after the time window wait for the next one, eg for their other polarizations."""
+    item = _archived_at("2026-11-30T08:19:46.576Z")
+    found = [{"collection_id": 1, "items": [item, _archived_at("2026-11-30T09:00:00.001Z")]}]
+    assert archived_between(found, WINDOW_START, WINDOW_END) == [{"collection_id": 1, "items": [item]}]
+
+
 def _archived_at(archiving_date):
     """Build an item archived at the date."""
     return {"id": f"item_archived_at_{archiving_date}", "properties": {"ra:archiving_date": archiving_date}}

@@ -196,7 +196,7 @@ def _polarizations_of(scenes):
 
 def archived_between(found, since, until):
     """Keep the items found that were archived after `since` and until `until`."""
-    return [dict(collection, items=[item for item in collection["items"] if _archiving_time(item) > since])
+    return [dict(collection, items=[item for item in collection["items"] if since < _archiving_time(item) <= until])
             for collection in found]
 
 
