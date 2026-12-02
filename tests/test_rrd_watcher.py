@@ -17,6 +17,7 @@ from pytroll_watchers.rrd_watcher import (
     RRDRequests,
     available_scenes,
     create_search_dict,
+    download_links,
     is_completed,
     place_order,
     search_collections,
@@ -24,6 +25,11 @@ from pytroll_watchers.rrd_watcher import (
 )
 
 FOUND_IN_COLLECTION_1 = [{"collection_id": 1, "items": [{"id": "scene_1"}]}]
+ARCHIVE_URL = ("https://rrd-ra-general-prod.obs.eu-nl.otc.t-systems.com/"
+               "07ca78a3-bb9b-4e58-86e9-c8cb4d005705/SO_000192557_0001_1.tar.gz")
+SIGNATURE_QUERY = ("X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261202T124300Z&X-Amz-SignedHeaders=host"
+                   "&X-Amz-Credential=DUMMYKEY%2F20261202%2Feu-central-1%2Fs3%2Faws4_request"
+                   "&X-Amz-Expires=60&X-Amz-Signature=0123456789abcdef")
 ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
 SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z"}
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
@@ -365,6 +371,31 @@ def _get_order_answered_with(answer):
     _stub_token()
     responses.get(BASE_URL + "/dred/mw/order/9864", json=answer)
     return _requester().get_order("9864")
+
+
+def test_download_links_give_the_files_of_the_scene():
+    """Test that the download links of a scene point to its files."""
+    links = _download_links_answered_with(ARCHIVE_URL + "?" + SIGNATURE_QUERY)
+    assert [str(link) for link in links] == [ARCHIVE_URL]
+
+
+def test_download_links_carry_the_signature_as_request_parameters():
+    """Test that the signature of the download links is kept as request parameters."""
+    link = _download_links_answered_with(ARCHIVE_URL + "?" + SIGNATURE_QUERY)[0]
+    assert link.storage_options["params"] == {
+        "X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Date": "20261202T124300Z", "X-Amz-SignedHeaders": "host",
+        "X-Amz-Credential": "DUMMYKEY/20261202/eu-central-1/s3/aws4_request", "X-Amz-Expires": "60",
+        "X-Amz-Signature": "0123456789abcdef"}
+
+
+@responses.activate
+def _download_links_answered_with(signed_url):
+    """Get the download links of the recorded scene, with RRD giving the signed url."""
+    _stub_token()
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                  json={"error": False, "download": signed_url})
+    scene = available_scenes(_recorded_order())[0]
+    return download_links(_requester(), scene)
 
 
 def _recorded_order():

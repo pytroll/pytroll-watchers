@@ -1,5 +1,8 @@
 """Watcher for Copernicus RRD data."""
+from urllib.parse import parse_qsl
+
 from requests.exceptions import JSONDecodeError
+from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth
 
@@ -132,3 +135,14 @@ def _scenes_of(order):
 def is_completed(order):
     """Tell if all the scenes of the order have reached a final status."""
     return order["order_status"] == "Completed"
+
+
+def download_links(requester, scene):
+    """Get the links to download the files of the scene."""
+    return [_as_signed_path(requester.get_download(scene["scene_id"])["download"])]
+
+
+def _as_signed_path(signed_url):
+    """Convert the signed url to a path to the file, with the signature as request parameters."""
+    address, query = signed_url.split("?")
+    return UPath(address, params=dict(parse_qsl(query)))
