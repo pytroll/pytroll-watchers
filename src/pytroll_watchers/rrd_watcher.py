@@ -224,12 +224,9 @@ class RRDPoller:
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
         try:
-            order_id = self._order_new_data(now)
+            self._order_new_data(now)
         except RRDError as err:
             logger.error(f"Could not order the new data: {err}")
-            return
-        if order_id is not None:
-            self._pending_orders.append(order_id)
         yield from self._publish_pending_orders()
 
     def _publish_pending_orders(self):
@@ -241,7 +238,7 @@ class RRDPoller:
                 self._pending_orders.remove(order_id)
 
     def _order_new_data(self, now):
-        """Order the data archived since the last poll, and return the order id, or None if there was none."""
+        """Order the data archived since the last poll, and add the order to the pending ones."""
         sensed_since = now - SENSING_LOOKBACK
         archived_until = now - self._polling_interval
         found = search_collections(self._requester, self._search_filter, sensed_since, now)
@@ -250,7 +247,8 @@ class RRDPoller:
                                      self._search_filter["polygon"], self._search_filter["metadata"])
         order_id = place_order(self._requester, request, new, self._order_config)
         self._archived_since = archived_until
-        return order_id
+        if order_id is not None:
+            self._pending_orders.append(order_id)
 
     def _available_acquisitions(self, order):
         """Generate the paths and metadata of the available acquisitions of the order."""

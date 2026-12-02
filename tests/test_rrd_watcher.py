@@ -547,12 +547,20 @@ def test_polling_again_does_not_order_the_same_data_twice():
 @responses.activate
 def test_polling_publishes_the_data_of_an_order_when_it_becomes_available():
     """Test that an order still being processed is checked again at the next poll."""
-    _stub_rrd_with_the_recorded_scene_newly_archived()
-    processing_order = dict(_recorded_order_with_scene_status("processing"), order_status="Processing")
-    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": False, "order": processing_order})
-    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
+    _stub_rrd_with_the_recorded_scene_available_at_the_second_check()
     poller = _poller()
     list(poller.poll(WINDOW_END))
+    published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+def test_polling_publishes_the_pending_orders_even_when_new_data_cannot_be_ordered():
+    """Test that a failure to order new data does not hold back the data already ordered."""
+    _stub_rrd_with_the_recorded_scene_available_at_the_second_check()
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    responses.upsert(responses.POST, BASE_URL + "/sor/mw/search", json=dict(NOTHING_FOUND, message="Service timeout"))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
     assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
 
@@ -573,6 +581,14 @@ def _stub_rrd_with_the_recorded_scene_newly_archived():
     responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
     responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
                   json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+
+
+def _stub_rrd_with_the_recorded_scene_available_at_the_second_check():
+    """Make RRD find and order the recorded scene, still being processed at the first check of the order."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    processing_order = dict(_recorded_order_with_scene_status("processing"), order_status="Processing")
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": False, "order": processing_order})
+    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
 
 
 def _poller():
