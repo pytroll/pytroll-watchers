@@ -49,8 +49,6 @@ NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 
 ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
 
 
-
-
 def create_search_payload(start_time, end_time) -> dict:
     """Create a search payload."""
     search_payload = {
