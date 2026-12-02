@@ -1,4 +1,5 @@
 """Watcher for Copernicus RRD data."""
+import logging
 from datetime import datetime, timedelta
 from urllib.parse import unquote
 
@@ -6,6 +7,8 @@ from requests.exceptions import JSONDecodeError
 from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
 SENSING_LOOKBACK = timedelta(hours=48)
@@ -219,7 +222,11 @@ class RRDPoller:
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
-        order_id = self._order_new_data(now)
+        try:
+            order_id = self._order_new_data(now)
+        except RRDError as err:
+            logger.error(f"Could not order the new data: {err}")
+            return
         if order_id is not None:
             yield from self._available_acquisitions(order_id)
 

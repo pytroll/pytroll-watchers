@@ -544,6 +544,14 @@ def test_polling_again_does_not_order_the_same_data_twice():
     assert list(poller.poll(WINDOW_END + timedelta(minutes=5))) == []
 
 
+@responses.activate
+def test_polling_logs_the_errors_reported_by_rrd(caplog):
+    """Test that an error reported by RRD while polling is logged instead of stopping the watcher."""
+    _stub_rrd_search({"json": dict(NOTHING_FOUND, message="ROLLING ARCHIVE ERROR : Service timeout or unreachable")})
+    list(_poller().poll(WINDOW_END))
+    assert "Service timeout or unreachable" in caplog.text
+
+
 def _stub_rrd_with_the_recorded_scene_newly_archived():
     """Make RRD find the recorded scene, archived in the window, and accept to order it."""
     _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"),
