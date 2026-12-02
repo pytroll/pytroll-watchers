@@ -703,6 +703,20 @@ def test_file_publisher_publishes_the_new_data():
     assert Message.decode(messages[0]).data["platform_name"] == "TSX-1"
 
 
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_publisher_carries_on_when_data_cannot_be_published(caplog):
+    """Test that a failure to publish, eg to unpack the data, is reported without stopping the watcher."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    config = dict(fs_config=FS_CONFIG,
+                  publisher_config=dict(name="rrd_watcher", nameservers=False, port=1979),
+                  message_config=dict(subject="/segment/sar/", atype="dataset"),
+                  data_config=dict(unpack=dict(format="not_an_archive_format")))
+    with patched_publisher():
+        file_publisher(config)
+    assert "retrying at the next poll" in caplog.text
+
+
 def test_rrd_is_a_backend_of_the_watchers():
     """Test that the rrd watcher can be used with `backend: rrd`."""
     assert get_publisher_for_backend("rrd") == file_publisher
