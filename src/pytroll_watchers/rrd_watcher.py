@@ -1,5 +1,5 @@
 """Watcher for Copernicus RRD data."""
-from urllib.parse import parse_qsl
+from urllib.parse import unquote
 
 from requests.exceptions import JSONDecodeError
 from upath import UPath
@@ -145,4 +145,10 @@ def download_links(requester, scene):
 def _as_signed_path(signed_url):
     """Convert the signed url to a path to the file, with the signature as request parameters."""
     address, query = signed_url.split("?")
-    return UPath(address, params=dict(parse_qsl(query)))
+    return UPath(address, params=_parameters_keeping_plus_signs(query))
+
+
+def _parameters_keeping_plus_signs(query):
+    """Get the parameters of the query, without mistaking plus signs for spaces as form decoding does."""
+    pairs = (parameter.split("=", 1) for parameter in query.split("&"))
+    return {key: unquote(value) for key, value in pairs}

@@ -388,6 +388,12 @@ def test_download_links_carry_the_signature_as_request_parameters():
         "X-Amz-Signature": "0123456789abcdef"}
 
 
+def test_download_links_keep_the_plus_signs_of_the_signature():
+    """Test that plus signs in the signature are not mistaken for spaces."""
+    link = _download_links_answered_with(ARCHIVE_URL + "?X-Amz-Signature=0123+abcd")[0]
+    assert link.storage_options["params"]["X-Amz-Signature"] == "0123+abcd"
+
+
 @responses.activate
 def _download_links_answered_with(signed_url):
     """Get the download links of the recorded scene, with RRD giving the signed url."""
