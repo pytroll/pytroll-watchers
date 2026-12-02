@@ -337,15 +337,24 @@ class RRDPoller:
     def _available_acquisitions(self, order):
         """Generate the paths and metadata of the available acquisitions of the order."""
         for scenes in group_by_acquisition(self._unpublished(available_scenes(order))):
-            try:
-                paths = [path for scene in scenes for path in download_links(self._requester, scene)]
-            except RRDError as err:
-                logger.error(f"Could not get the download links of order {order['order_id']}: {err}")
-                continue
-            metadata = acquisition_metadata(scenes)
-            logger.info(f"Publishing the {metadata['platform_name']} acquisition of {metadata['start_time']}")
+            yield from self._publish(scenes, order)
+
+    def _publish(self, scenes, order):
+        """Generate the paths and metadata of the acquisition, and remember it as published when it was."""
+        try:
+            paths = [path for scene in scenes for path in download_links(self._requester, scene)]
+        except RRDError as err:
+            logger.error(f"Could not get the download links of order {order['order_id']}: {err}")
+            return
+        metadata = acquisition_metadata(scenes)
+        logger.info(f"Publishing the {metadata['platform_name']} acquisition of {metadata['start_time']}")
+        try:
             yield paths, metadata
-            self._published_scene_ids.update(scene["scene_id"] for scene in scenes)
+        except Exception as err:
+            logger.error(f"Could not publish the {metadata['platform_name']} acquisition of "
+                         f"{metadata['start_time']}, retrying at the next poll: {err}")
+            return
+        self._published_scene_ids.update(scene["scene_id"] for scene in scenes)
 
     def _unpublished(self, scenes):
         """Keep the scenes not published yet."""

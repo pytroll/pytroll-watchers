@@ -652,6 +652,19 @@ def test_polling_logs_the_acquisitions_it_publishes(caplog):
 
 
 @responses.activate
+def test_polling_publishes_again_an_acquisition_that_could_not_be_published():
+    """Test that an acquisition that could not be published, eg as its links expired, is published at the next poll."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    poller = _poller()
+    first_poll = poller.poll(WINDOW_END)
+    next(first_poll)
+    with suppress(StopIteration):
+        first_poll.throw(OSError("403, message='Forbidden'"))
+    published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
 def test_polling_warns_about_the_scenes_that_failed(caplog):
     """Test that the scenes of a completed order that did not become available are reported."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
