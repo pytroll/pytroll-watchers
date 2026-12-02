@@ -486,6 +486,11 @@ def test_acquisition_metadata_has_the_boundary():
     assert _recorded_acquisition_metadata()["boundary"] == _recorded_scene()["item"]["geometry"]
 
 
+def test_acquisition_metadata_has_the_collection_id():
+    """Test that the metadata of an acquisition has the id of its RRD collection."""
+    assert _recorded_acquisition_metadata()["collection_id"] == 1
+
+
 def _recorded_acquisition_metadata():
     """Get the metadata of the acquisition of the recorded scene."""
     return acquisition_metadata([_recorded_scene()])

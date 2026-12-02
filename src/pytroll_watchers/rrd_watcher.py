@@ -185,7 +185,8 @@ def acquisition_metadata(scenes):
             "end_time": datetime.fromisoformat(properties["end_datetime"]),
             "polarizations": _polarizations_of(scenes),
             "instrument_mode": properties["sar:instrument_mode"],
-            "boundary": first_item["geometry"]}
+            "boundary": first_item["geometry"],
+            "collection_id": int(properties["mission_id"])}
 
 
 def _polarizations_of(scenes):
