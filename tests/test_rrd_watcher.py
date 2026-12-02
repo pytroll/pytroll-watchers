@@ -341,6 +341,12 @@ def test_place_order_raises_when_the_cart_cannot_be_checked_out():
         _place_order_with_rrd_failing_at("/dred/mw/checkout", "Invalid activation number")
 
 
+def test_place_order_raises_when_the_cart_cannot_be_emptied():
+    """Test that an error emptying the cart is raised."""
+    with pytest.raises(RRDError, match="Cart is locked"):
+        _place_order_with_rrd_failing_at("/dred/mw/emptyCart", "Cart is locked")
+
+
 @responses.activate
 def _place_order_with_rrd_failing_at(endpoint, message):
     """Place an order, with RRD reporting an error with the message at the endpoint."""

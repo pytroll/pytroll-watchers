@@ -16,7 +16,7 @@ class RRDRequests:
         """Initialise the request."""
         self._oauth =  get_oauth(**auth)
 
-    def _post(self, endpoint, payload):
+    def _post(self, endpoint, payload=None):
         """Post the payload to the endpoint, and raise the error RRD reports if any."""
         result = self._oauth.post(BASE_URL + endpoint, payload)
         if _reports_an_error(result):
@@ -44,7 +44,7 @@ class RRDRequests:
 
     def empty_cart(self):
         """Empty the cart."""
-        return self._oauth.post(BASE_URL + "/dred/mw/emptyCart")
+        return self._post("/dred/mw/emptyCart")
 
     def checkout(self, payload):
         """Checkout the cart."""
