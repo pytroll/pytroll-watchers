@@ -50,8 +50,11 @@ class RRDRequests:
         return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0")
 
 def _reports_an_error(result):
-    """Tell if RRD reports an error, knowing it reports finding nothing as an error without message."""
-    return result["error"] == "true" and bool(result["message"])
+    """Tell if RRD reports an error.
+
+    RRD flags errors with "true" or True, and also flags finding nothing as an error, but without message.
+    """
+    return result["error"] in ("true", True) and bool(result["message"])
 
 
 def generate_download_links(filter_dict: dict, auth, storage_options):

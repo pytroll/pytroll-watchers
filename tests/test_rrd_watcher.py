@@ -263,9 +263,17 @@ def test_search_finding_nothing_is_not_an_error():
     assert _search_answered_with(NOTHING_FOUND)["features"] == []
 
 
+def test_search_raises_when_rrd_refuses_the_request():
+    """Test that an http error is raised."""
+    with pytest.raises(RRDError):
+        _search_answered_with({"status": 401, "error": True, "title": "Unauthorized",
+                               "message": "Cannot find Customer with SSO id OK: Token coming from internal call"},
+                              status=401)
+
+
 @responses.activate
-def _search_answered_with(answer):
+def _search_answered_with(answer, status=200):
     """Search, with RRD giving the provided answer."""
     responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
-    responses.post(BASE_URL + "/sor/mw/search", json=answer)
+    responses.post(BASE_URL + "/sor/mw/search", json=answer, status=status)
     return RRDRequests(dict(username="user", password="pass")).search({})  # noqa: S106
