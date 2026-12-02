@@ -8,7 +8,7 @@ import responses
 from upath import UPath
 
 from pytroll_watchers.publisher import unpack_archive
-from pytroll_watchers.rrd_watcher import RRDRequests
+from pytroll_watchers.rrd_watcher import RRDRequests, create_search_dict, to_rrd_time
 
 with suppress(ImportError):
     import truststore
@@ -35,11 +35,6 @@ def create_tarfile(tmp_path) -> (str, str):
         tfile.add(path1, file1)
         tfile.add(path2, file2)
     return file1, file2
-
-
-def to_rrd_time(time_instance):
-    """Convert to RRD time."""
-    return time_instance.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def create_search_payload(start_time, end_time) -> dict:
@@ -182,18 +177,6 @@ def test_create_search_dict():
     res = create_search_dict(start_time, end_time, collections, polygon, mda)
     assert res == create_search_payload(start_time, end_time)
 
-def create_search_dict(start_time, end_time, collections=None, polygon=None, mda=None):
-    """Create the search dict."""
-    search = {"datetime": f"{to_rrd_time(start_time)}/{to_rrd_time(end_time)}"}
-    if collections:
-        search["collections"] = collections
-    if mda:
-        search["filter"] = {"op": "and",
-                            "args": [{"op": "in", "args": [{"property": key}, values]}
-                                     for key, values in mda.items()]}
-    if polygon:
-        search["intersects"] = {"type": "Polygon", "coordinates": [polygon]}
-    return search
 
 
 

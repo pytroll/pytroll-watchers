@@ -92,3 +92,22 @@ def generate_download_links(filter_dict: dict, auth, storage_options):
     #         assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
     #
     # pass
+
+
+def to_rrd_time(time_instance):
+    """Format a datetime as the millisecond precision UTC string RRD expects."""
+    return time_instance.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def create_search_dict(start_time, end_time, collections=None, polygon=None, mda=None):
+    """Create the payload to search the given time interval, collections, area and metadata values."""
+    search = {"datetime": f"{to_rrd_time(start_time)}/{to_rrd_time(end_time)}"}
+    if collections:
+        search["collections"] = collections
+    if mda:
+        search["filter"] = {"op": "and",
+                            "args": [{"op": "in", "args": [{"property": key}, values]}
+                                     for key, values in mda.items()]}
+    if polygon:
+        search["intersects"] = {"type": "Polygon", "coordinates": [polygon]}
+    return search
