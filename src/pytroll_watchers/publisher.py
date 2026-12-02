@@ -110,8 +110,13 @@ def _create_message(file_item, file_metadata, config):
 
 def _prepare_data_as_one_dataset(file_items, data_config):
     """Prepare the data of each file item, and gather the files they contain in one dataset."""
-    return {"dataset": [file_location for file_item in file_items
-                        for file_location in prepare_data(file_item, deepcopy(data_config))["dataset"]]}
+    prepared = [prepare_data(file_item, deepcopy(data_config)) for file_item in file_items]
+    return {"dataset": [file_location for data in prepared for file_location in _file_locations_in(data)]}
+
+
+def _file_locations_in(prepared_data):
+    """Get the locations of the files in the prepared data: the unpacked files, or else the file itself."""
+    return prepared_data.get("dataset", [prepared_data])
 
 
 def prepare_data(file_item, data_config):

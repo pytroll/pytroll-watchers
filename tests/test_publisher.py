@@ -260,20 +260,32 @@ def test_unpacking_tar_can_include_dir_in_uid(tmp_path):
 
 def test_unpacking_several_archives_to_one_dataset(tmp_path):
     """Test that the archives of a list of paths are unpacked to one dataset, eg one archive per polarization."""
-    paths = [UPath("file://" + str(_create_tar_gz(tmp_path, polarization))) for polarization in ("hh", "hv")]
+    message = _publish_polarizations_as_one_message(tmp_path, data_config=dict(unpack=dict(format="tar")))
+    assert _uids_in(message) == ["image_hh.tif", "image_hv.tif"]
 
+
+def test_publishing_several_files_as_one_dataset(tmp_path):
+    """Test that a list of paths is published as one dataset when there is nothing to unpack."""
+    message = _publish_polarizations_as_one_message(tmp_path, data_config=dict())
+    assert _uids_in(message) == ["scene_hh.tar.gz", "scene_hv.tar.gz"]
+
+
+def _publish_polarizations_as_one_message(directory, data_config):
+    """Publish the archives of two polarizations as one message, and return it."""
+    paths = [UPath("file://" + str(_create_tar_gz(directory, polarization))) for polarization in ("hh", "hv")]
     publisher_settings = dict(nameservers=False, port=1979)
     message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
-    data_config = dict(unpack=dict(format="tar"))
-
     with patched_publisher() as messages:
         file_publisher_from_generator([[paths, dict()]],
                                       dict(publisher_config=publisher_settings,
                                            message_config=message_settings,
                                            data_config=data_config))
+    return Message.decode(messages[0])
 
-    uids = [file_location["uid"] for file_location in Message.decode(messages[0]).data["dataset"]]
-    assert uids == ["image_hh.tif", "image_hv.tif"]
+
+def _uids_in(message):
+    """Get the uids of the files of the dataset in the message."""
+    return [file_location["uid"] for file_location in message.data["dataset"]]
 
 
 def _create_tar_gz(directory, polarization):
