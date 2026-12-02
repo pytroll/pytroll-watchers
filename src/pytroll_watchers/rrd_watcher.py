@@ -220,6 +220,7 @@ class RRDPoller:
         self._polling_interval = polling_interval
         self._archived_since = archived_since
         self._pending_orders = []
+        self._published_scene_ids = set()
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
@@ -256,6 +257,11 @@ class RRDPoller:
 
     def _available_acquisitions(self, order):
         """Generate the paths and metadata of the available acquisitions of the order."""
-        for scenes in group_by_acquisition(available_scenes(order)):
+        for scenes in group_by_acquisition(self._unpublished(available_scenes(order))):
             paths = [path for scene in scenes for path in download_links(self._requester, scene)]
             yield paths, acquisition_metadata(scenes)
+            self._published_scene_ids.update(scene["scene_id"] for scene in scenes)
+
+    def _unpublished(self, scenes):
+        """Keep the scenes not published yet."""
+        return [scene for scene in scenes if scene["scene_id"] not in self._published_scene_ids]

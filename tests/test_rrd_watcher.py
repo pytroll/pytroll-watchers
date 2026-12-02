@@ -585,6 +585,31 @@ def test_polling_keeps_an_order_pending_when_it_cannot_be_checked():
     assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
 
 
+@responses.activate
+def test_polling_publishes_each_scene_of_an_order_once():
+    """Test that the scenes of an order becoming available one after the other are published once each."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    first_scene = _recorded_scene()
+    second_scene = _scene_acquired(first_scene, "TSX-1", "2026-11-30T04:59:12.117Z")
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30438&index=0",
+                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    partly_available = _order_of(first_scene, _with_status(second_scene, "processing"), status="Processing")
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": False, "order": partly_available})
+    responses.get(BASE_URL + "/dred/mw/order/2999",
+                  json={"error": False, "order": _order_of(first_scene, second_scene, status="Completed")})
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert [metadata for _, metadata in published] == [acquisition_metadata([second_scene])]
+
+
+def _order_of(*scenes, status):
+    """Build an order of the scenes, in the given status."""
+    order = _recorded_order()
+    order["products"][0]["scenes"] = list(scenes)
+    return dict(order, order_status=status)
+
+
 def _stub_rrd_with_the_recorded_scene_newly_archived():
     """Make RRD find the recorded scene, archived in the window, and accept to order it."""
     _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"),
@@ -647,9 +672,12 @@ def _recorded_order_answer():
 
 def _recorded_order_with_scene_status(status):
     """Load the recorded order, with its only scene in the given status."""
-    order = _recorded_order()
-    order["products"][0]["scenes"][0]["ccme_order"]["order_status"] = status
-    return order
+    return _order_of(_with_status(_recorded_scene(), status), status="Completed")
+
+
+def _with_status(scene, status):
+    """Copy the scene, in the given status."""
+    return dict(scene, ccme_order=dict(scene["ccme_order"], order_status=status))
 
 
 @responses.activate
