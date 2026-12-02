@@ -634,6 +634,15 @@ def test_polling_logs_the_archiving_window_it_looks_at(caplog):
 
 
 @responses.activate
+def test_polling_logs_the_orders_it_places(caplog):
+    """Test that each order placed is logged with the number of items ordered."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    with caplog.at_level(logging.INFO):
+        list(_poller().poll(WINDOW_END))
+    assert "Ordered 1 new item(s) as order 2999" in caplog.text
+
+
+@responses.activate
 def test_polling_warns_about_the_scenes_that_failed(caplog):
     """Test that the scenes of a completed order that did not become available are reported."""
     _stub_rrd_with_the_recorded_scene_newly_archived()

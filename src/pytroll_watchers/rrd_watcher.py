@@ -265,6 +265,11 @@ def archived_between(found, since, until):
             for collection in found]
 
 
+def _number_of_items(found):
+    """Count the items found in all the collections."""
+    return sum(len(collection["items"]) for collection in found)
+
+
 def _archiving_time(item):
     """Get the time the item was archived at."""
     return datetime.fromisoformat(item["properties"]["ra:archiving_date"])
@@ -326,6 +331,7 @@ class RRDPoller:
         order_id = place_order(self._requester, request, new, self._order_config)
         self._archived_since = archived_until
         if order_id is not None:
+            logger.info(f"Ordered {_number_of_items(new)} new item(s) as order {order_id}")
             self._pending_orders.append(order_id)
 
     def _available_acquisitions(self, order):
