@@ -320,6 +320,15 @@ def test_place_order_adds_the_items_found_to_the_cart_with_the_search_request():
                                                    "collections": FOUND_IN_COLLECTION_1}
 
 
+@responses.activate
+def test_place_order_empties_the_cart_before_adding_the_items_found():
+    """Test that the cart is emptied first, so that leftovers of earlier attempts are not ordered."""
+    ordering = _stub_ordering()
+    _place_order()
+    requested_urls = [call.request.url for call in responses.calls]
+    assert requested_urls.index(ordering["empty_cart"].url) < requested_urls.index(ordering["add_to_cart"].url)
+
+
 def _stub_ordering():
     """Make RRD accept every step of an order, and return the stubs of each step."""
     _stub_token()
