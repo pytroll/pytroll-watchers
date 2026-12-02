@@ -4,6 +4,10 @@ from pytroll_watchers.dataspace_watcher import get_oauth
 BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
 
 
+class RRDError(Exception):
+    """An error reported by RRD."""
+
+
 class RRDRequests:
     """RRD requests."""
     def __init__(self, auth):
@@ -15,8 +19,11 @@ class RRDRequests:
         return self._oauth.get(BASE_URL + "/dred/mw/getprofile")
 
     def search(self, payload):
-        """Search."""
-        return self._oauth.post(BASE_URL + "/sor/mw/search", payload)
+        """Search the catalogue with the given payload."""
+        result = self._oauth.post(BASE_URL + "/sor/mw/search", payload)
+        if result["error"] == "true":
+            raise RRDError
+        return result
 
     def get_cart(self):
         """Get the cart."""

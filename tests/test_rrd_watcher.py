@@ -7,8 +7,9 @@ import pytest
 import responses
 from upath import UPath
 
+from pytroll_watchers.dataspace_watcher import token_url
 from pytroll_watchers.publisher import unpack_archive
-from pytroll_watchers.rrd_watcher import RRDRequests, create_search_dict, to_rrd_time
+from pytroll_watchers.rrd_watcher import BASE_URL, RRDError, RRDRequests, create_search_dict, to_rrd_time
 
 with suppress(ImportError):
     import truststore
@@ -240,3 +241,12 @@ def test_ccm(tmp_path):
             assert paths[1].path == file2
             assert paths[0].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
             assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
+
+
+@responses.activate
+def test_search_raises_when_rrd_reports_an_error():
+    """Test that an error reported by RRD is raised."""
+    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
+    responses.post(BASE_URL + "/sor/mw/search", json={"error": "true"})
+    with pytest.raises(RRDError):
+        RRDRequests(dict(username="user_with_error", password="pass")).search({})  # noqa: S106
