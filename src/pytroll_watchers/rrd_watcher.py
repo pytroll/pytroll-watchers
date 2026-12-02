@@ -22,7 +22,7 @@ class RRDRequests:
         """Search the catalogue with the given payload."""
         result = self._oauth.post(BASE_URL + "/sor/mw/search", payload)
         if _reports_an_error(result):
-            raise RRDError
+            raise RRDError(result["message"])
         return result
 
     def get_cart(self):

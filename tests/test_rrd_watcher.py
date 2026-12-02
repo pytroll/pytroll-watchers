@@ -254,7 +254,7 @@ def _forget_cached_tokens():
 
 def test_search_raises_when_rrd_reports_an_error():
     """Test that an error reported by RRD is raised."""
-    with pytest.raises(RRDError):
+    with pytest.raises(RRDError, match="User has no access rights for Archive on sensorType SAR"):
         _search_answered_with(dict(NOTHING_FOUND, message=ACCESS_ERROR_MESSAGE))
 
 
