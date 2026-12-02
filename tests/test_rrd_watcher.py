@@ -20,6 +20,8 @@ from pytroll_watchers.rrd_watcher import (
     to_rrd_time,
 )
 
+FOUND_IN_COLLECTION_1 = [{"collection_id": 1, "items": [{"id": "scene_1"}]}]
+SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z"}
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
 ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
 
@@ -308,6 +310,16 @@ def test_place_order_checks_out_with_the_configured_activation_number_and_descri
     assert _sent_json(ordering["checkout"]) == {"activation_number": "1337", "order_description": "pytroll"}
 
 
+@responses.activate
+def test_place_order_adds_the_items_found_to_the_cart_with_the_search_request():
+    """Test that the items found are added to the cart, by collection, with the search that found them."""
+    ordering = _stub_ordering()
+    _place_order()
+    assert _sent_json(ordering["add_to_cart"]) == {"order_type": "archive",
+                                                   "request": SEARCH_REQUEST,
+                                                   "collections": FOUND_IN_COLLECTION_1}
+
+
 def _stub_ordering():
     """Make RRD accept every step of an order, and return the stubs of each step."""
     _stub_token()
@@ -320,8 +332,8 @@ def _stub_ordering():
 
 def _place_order():
     """Place an order for an item found in collection 1."""
-    found = [{"collection_id": 1, "items": [{"id": "scene_1"}]}]
-    return place_order(_requester(), {}, found, {"activation_number": "1337", "description": "pytroll"})
+    return place_order(_requester(), SEARCH_REQUEST, FOUND_IN_COLLECTION_1,
+                       {"activation_number": "1337", "description": "pytroll"})
 
 
 def _sent_json(stub):

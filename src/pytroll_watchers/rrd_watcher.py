@@ -149,6 +149,7 @@ def _search_collection(requester, collection_id, search_filter, start_time, end_
 
 def place_order(requester, request, found, order_config):
     """Order the items found, and return the id of the order."""
+    requester.add_to_cart({"order_type": "archive", "request": request, "collections": found})
     checkout = requester.checkout({"activation_number": order_config["activation_number"],
                                    "order_description": order_config["description"]})
     return checkout["order"]["order_id"]
