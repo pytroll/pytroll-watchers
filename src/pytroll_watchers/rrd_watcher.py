@@ -1,4 +1,58 @@
-"""Watcher for Copernicus RRD data."""
+"""Watcher for the rolling archive of the Copernicus Rapid Response Desk (RRD).
+
+The RRD rolling archive holds the data of the Copernicus Contributing Missions already ordered by RRD users. The watcher
+polls it for new data, orders it, and publishes it when available. At each poll, the configured collections are
+searched for data sensed in the last 48 hours, and the data archived since the previous poll is ordered. To publish the
+polarizations of an acquisition together, data archived during the last polling interval waits for the next poll.
+
+The download links given by RRD are only valid for a minute, so the data should be fetched when published, with the
+`fetch` option of the `data_config` section. The products are delivered as archives, that can be unpacked into a dataset
+with the `unpack` option.
+
+The credentials for RRD are the ones of the Copernicus dataspace, and can be passed as "username" and "password" in the
+"rrd_auth" section, as "OAUTH_USERNAME" and "OAUTH_PASSWORD" in the environment, or in a netrc file pointed to by
+"netrc_file" (optional for `~/.netrc`) and "netrc_host".
+
+The search filter is described in the RRD Search and Ordering API documentation: the collection ids are the ones of the
+missions (eg 1 for TerraSAR-X/TanDEM-X, 13 for RADARSAT-2), and the metadata values are combined with the `in` operator.
+
+Example of configuration file to retrieve wide swath SAR data for ice charting:
+
+.. code-block:: yaml
+
+    backend: rrd
+    fs_config:
+      filter:
+        collections: [1, 3, 4, 10, 13, 15]
+        polygon: [[9.08, 60.0], [16.25, 59.77], [17.5, 63.06], [21.83, 66.02], [26.41, 65.75], [22.22, 60.78],
+                  [28.9, 60.82], [30.54, 60.01], [20.2, 53.57], [9.06, 53.5], [9.08, 60.0]]
+        metadata:
+          metadata_source: [ROLLING_ARCHIVE]
+          resolution_class: [HR2, MR1]
+          "sar:instrument_mode": [SAR_SC_S, SAR_WS_S, ScanSAR Wide, ScanSAR Huge, ScanSAR-1, ScanSAR-2, Wide, SCAN]
+          "sar:polarizations": [HH, HV, VV, VH, HH_HV, VH_VV]
+      rrd_auth:
+        netrc_host: catalogue.dataspace.copernicus.eu
+      order:
+        activation_number: "1337"
+        description: pytroll-watchers
+      polling_interval:
+        minutes: 5
+      start_from:
+        hours: 24
+    publisher_config:
+      name: rrd_watcher
+      nameservers: false
+      port: 3000
+    message_config:
+      subject: /segment/sar/
+      atype: dataset
+    data_config:
+      fetch:
+        destination: /data/rrd
+      unpack:
+        format: tar
+"""
 import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
