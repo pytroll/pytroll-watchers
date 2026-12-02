@@ -545,6 +545,19 @@ def test_polling_again_does_not_order_the_same_data_twice():
 
 
 @responses.activate
+def test_polling_publishes_the_data_of_an_order_when_it_becomes_available():
+    """Test that an order still being processed is checked again at the next poll."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    processing_order = dict(_recorded_order_with_scene_status("processing"), order_status="Processing")
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": False, "order": processing_order})
+    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
 def test_polling_logs_the_errors_reported_by_rrd(caplog):
     """Test that an error reported by RRD while polling is logged instead of stopping the watcher."""
     _stub_rrd_search({"json": dict(NOTHING_FOUND, message="ROLLING ARCHIVE ERROR : Service timeout or unreachable")})
