@@ -375,13 +375,13 @@ def _get_order_answered_with(answer):
 
 def test_download_links_give_the_files_of_the_scene():
     """Test that the download links of a scene point to its files."""
-    links = _download_links_answered_with(ARCHIVE_URL + "?" + SIGNATURE_QUERY)
+    links = _download_links_answered_with(_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
     assert [str(link) for link in links] == [ARCHIVE_URL]
 
 
 def test_download_links_carry_the_signature_as_request_parameters():
     """Test that the signature of the download links is kept as request parameters."""
-    link = _download_links_answered_with(ARCHIVE_URL + "?" + SIGNATURE_QUERY)[0]
+    link = _download_links_answered_with(_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))[0]
     assert link.storage_options["params"] == {
         "X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Date": "20261202T124300Z", "X-Amz-SignedHeaders": "host",
         "X-Amz-Credential": "DUMMYKEY/20261202/eu-central-1/s3/aws4_request", "X-Amz-Expires": "60",
@@ -390,26 +390,37 @@ def test_download_links_carry_the_signature_as_request_parameters():
 
 def test_download_links_keep_the_plus_signs_of_the_signature():
     """Test that plus signs in the signature are not mistaken for spaces."""
-    link = _download_links_answered_with(ARCHIVE_URL + "?X-Amz-Signature=0123+abcd")[0]
+    link = _download_links_answered_with(_link_to(ARCHIVE_URL + "?X-Amz-Signature=0123+abcd"))[0]
     assert link.storage_options["params"]["X-Amz-Signature"] == "0123+abcd"
 
 
 def test_download_links_give_one_link_per_file_of_the_scene():
     """Test that each file of the scene gets its download link."""
-    links = _download_links_answered_with(f"{ARCHIVE_URL}.0?{SIGNATURE_QUERY}", f"{ARCHIVE_URL}.1?{SIGNATURE_QUERY}")
+    links = _download_links_answered_with(_link_to(f"{ARCHIVE_URL}.0?{SIGNATURE_QUERY}"),
+                                          _link_to(f"{ARCHIVE_URL}.1?{SIGNATURE_QUERY}"))
     assert [str(link) for link in links] == [ARCHIVE_URL + ".0", ARCHIVE_URL + ".1"]
 
 
+def test_download_links_raise_when_rrd_reports_an_error():
+    """Test that an error getting a download link is raised."""
+    with pytest.raises(RRDError, match="Item not downloadable"):
+        _download_links_answered_with({"error": True, "message": "Item not downloadable"})
+
+
 @responses.activate
-def _download_links_answered_with(*signed_urls):
-    """Get the download links of the recorded scene, delivered as one file per signed url given by RRD."""
+def _download_links_answered_with(*answers):
+    """Get the download links of the recorded scene, delivered as one file per answer given by RRD."""
     _stub_token()
-    for index, signed_url in enumerate(signed_urls):
-        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId=30437&index={index}",
-                      json={"error": False, "download": signed_url})
+    for index, answer in enumerate(answers):
+        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId=30437&index={index}", json=answer)
     scene = available_scenes(_recorded_order())[0]
-    scene["ccme_order"]["stac_ingestion_list"] = [{"stac_item_id": scene["item"]["id"]}] * len(signed_urls)
+    scene["ccme_order"]["stac_ingestion_list"] = [{"stac_item_id": scene["item"]["id"]}] * len(answers)
     return download_links(_requester(), scene)
+
+
+def _link_to(signed_url):
+    """Build the answer of RRD giving the signed url to download a file."""
+    return {"error": False, "download": signed_url}
 
 
 def _recorded_order():

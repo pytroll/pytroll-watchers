@@ -60,7 +60,7 @@ class RRDRequests:
 
     def get_download(self, scene_id, index):
         """Get the signed url to download the file with the given index of the scene."""
-        return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index={index}")
+        return self._get(f"/dred/mw/getdownload?sceneId={scene_id}&index={index}")["download"]
 
 def _checked(result):
     """Raise the error RRD reports in the result if any, otherwise return the result."""
@@ -139,7 +139,7 @@ def is_completed(order):
 
 def download_links(requester, scene):
     """Get the links to download the files of the scene."""
-    return [_as_signed_path(requester.get_download(scene["scene_id"], file_index)["download"])
+    return [_as_signed_path(requester.get_download(scene["scene_id"], file_index))
             for file_index in range(_number_of_files(scene))]
 
 
