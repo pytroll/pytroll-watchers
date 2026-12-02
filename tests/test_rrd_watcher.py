@@ -11,6 +11,8 @@ from pytroll_watchers.dataspace_watcher import token_url
 from pytroll_watchers.publisher import unpack_archive
 from pytroll_watchers.rrd_watcher import BASE_URL, RRDError, RRDRequests, create_search_dict, to_rrd_time
 
+ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
+
 with suppress(ImportError):
     import truststore
     truststore.inject_into_ssl()
@@ -247,6 +249,8 @@ def test_ccm(tmp_path):
 def test_search_raises_when_rrd_reports_an_error():
     """Test that an error reported by RRD is raised."""
     responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
-    responses.post(BASE_URL + "/sor/mw/search", json={"error": "true"})
+    responses.post(BASE_URL + "/sor/mw/search",
+                   json={"type": "FeatureCollection", "features": [], "numberReturned": 0, "error": "true",
+                         "message": ACCESS_ERROR_MESSAGE})
     with pytest.raises(RRDError):
         RRDRequests(dict(username="user_with_error", password="pass")).search({})  # noqa: S106
