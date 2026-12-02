@@ -270,6 +270,21 @@ def test_publishing_several_files_as_one_dataset(tmp_path):
     assert _uids_in(message) == ["scene_hh.tar.gz", "scene_hv.tar.gz"]
 
 
+def test_unpacking_a_fetched_archive(tmp_path):
+    """Test that an archive can be fetched, then unpacked."""
+    archive = UPath("file://" + str(_create_tar_gz(tmp_path, "hh")))
+    destination = tmp_path / "fetched"
+    destination.mkdir()
+    data_config = dict(fetch=dict(destination=str(destination)), unpack=dict(format="tar"))
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[archive, dict()]],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=data_config))
+    assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif"]
+
+
 def _publish_polarizations_as_one_message(directory, data_config):
     """Publish the archives of two polarizations as one message, and return it."""
     paths = [UPath("file://" + str(_create_tar_gz(directory, polarization))) for polarization in ("hh", "hv")]

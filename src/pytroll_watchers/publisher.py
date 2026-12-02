@@ -164,6 +164,7 @@ def _uid_within_archive(file_item, include_dir):
 
 def unpack_archive(path, unpack):
     """Unpack the path and yield the extracted filenames."""
+    path = UPath(path)
     fs = fsspec.get_filesystem_class(unpack)(path.path, target_options=path.storage_options)
     files = fs.find("/")
     for fi in files:
