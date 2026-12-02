@@ -1,5 +1,6 @@
 """Tests for the rrd watcher."""
 import json
+import os
 from contextlib import suppress
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse, urlunparse
@@ -14,6 +15,7 @@ from pytroll_watchers.rrd_watcher import (
     BASE_URL,
     RRDError,
     RRDRequests,
+    available_scenes,
     create_search_dict,
     place_order,
     search_collections,
@@ -323,6 +325,29 @@ def test_place_order_does_not_order_when_nothing_was_found():
     """Test that no order is placed, and no request sent, when nothing was found."""
     nothing_found = [{"collection_id": 1, "items": []}, {"collection_id": 13, "items": []}]
     assert place_order(_requester(), SEARCH_REQUEST, nothing_found, ORDER_CONFIG) is None
+
+
+def test_available_scenes_are_the_scenes_ready_for_download():
+    """Test that the available scenes of an order are the ones ready for download."""
+    assert [scene["scene_id"] for scene in available_scenes(_recorded_order())] == [30437]
+
+
+def test_available_scenes_leaves_out_the_scenes_still_being_processed():
+    """Test that scenes still being processed are not available."""
+    assert available_scenes(_recorded_order_with_scene_status("processing")) == []
+
+
+def _recorded_order():
+    """Load the order recorded after checking out one scene."""
+    with open(os.path.join("tests", "rrd_order.json")) as fd:
+        return json.load(fd)["order"]
+
+
+def _recorded_order_with_scene_status(status):
+    """Load the recorded order, with its only scene in the given status."""
+    order = _recorded_order()
+    order["products"][0]["scenes"][0]["ccme_order"]["order_status"] = status
+    return order
 
 
 @responses.activate

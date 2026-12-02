@@ -109,3 +109,13 @@ def place_order(requester, request, found, order_config):
     checkout = requester.checkout({"activation_number": order_config["activation_number"],
                                    "order_description": order_config["description"]})
     return checkout["order"]["order_id"]
+
+
+def available_scenes(order):
+    """Get the scenes of the order that are available for download."""
+    return [scene for scene in _scenes_of(order) if scene["ccme_order"]["order_status"] == "available"]
+
+
+def _scenes_of(order):
+    """Get all the scenes of the order."""
+    return [scene for product in order["products"] for scene in product["scenes"]]
