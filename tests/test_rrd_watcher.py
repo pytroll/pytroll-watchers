@@ -4,18 +4,15 @@ import logging
 import os
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
-from urllib.parse import parse_qs, urlparse, urlunparse
 
 import pytest
 import responses
 from freezegun import freeze_time
 from posttroll.message import Message
 from posttroll.testing import patched_publisher
-from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth, token_url
 from pytroll_watchers.main_interface import get_publisher_for_backend
-from pytroll_watchers.publisher import unpack_archive
 from pytroll_watchers.rrd_watcher import (
     BASE_URL,
     RRDError,
@@ -51,31 +48,7 @@ SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
 ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
 
-with suppress(ImportError):
-    import truststore
-    truststore.inject_into_ssl()
-# from responses import _recorder
 
-
-
-def create_tarfile(tmp_path) -> (str, str):
-    """Create a tarfile."""
-    import os
-    import tarfile
-    file1 = os.path.join("IMAGEDATA", "IMAGE_HH_SRA_wide_001.tif")
-    file2 = os.path.join("PREVIEW", "BROWSE.tif")
-    path1 = tmp_path / file1
-    path2 = tmp_path / file2
-    path1.parent.mkdir()
-    path2.parent.mkdir()
-    with path1.open("w"):
-        pass
-    with path2.open("w"):
-        pass
-    with tarfile.open("ccm_file.tar.gz", "w|gz") as tfile:
-        tfile.add(path1, file1)
-        tfile.add(path2, file2)
-    return file1, file2
 
 
 def create_search_payload(start_time, end_time) -> dict:
@@ -183,68 +156,6 @@ def test_create_search_dict():
 
 
 
-@pytest.mark.skip(reason="Draft exploration, to be replaced by unit tests in steps 2-4 of the plan")
-@responses.activate
-# @_recorder.record(file_path="rrd2.yaml")
-def test_ccm(tmp_path):
-    """Test the ccm as a whole."""
-    # responses._add_from_file("tests/rrd_responses.yaml")
-    responses._add_from_file("rrd2.yaml")
-
-    start_time = datetime(2025, 4, 25, 5, 0, 0, tzinfo=timezone.utc)
-    end_time = datetime(2025, 4, 25, 5, 59, 0, tzinfo=timezone.utc)
-    # start_time = datetime(2026, 10, 20, 4, 0, 0, tzinfo=timezone.utc)
-    # end_time = datetime(2026, 10, 22, 4, 59, 0, tzinfo=timezone.utc)
-    search_payload = create_search_payload(start_time, end_time)
-
-    requester = RRDRequests(dict(netrc_host="catalogue.dataspace.copernicus.eu"))
-    res = requester.search(search_payload)
-
-    # from pprint import pprint
-
-    cart_payload = {"order_type": "archive",
-                    "request": search_payload,
-                    "collections": [{"collection_id": "1",
-                                     "items": res["features"]}]}
-    res = requester.add_to_cart(cart_payload)
-    # TODO assert cart
-    # pprint(res:=requester.get_cart())
-
-    assert len(res["quote"]["products"]) == 1
-    assert len(res["quote"]["products"][0]["scenes"]) == 2
-    checkout_payload = {"order_description": "pytroll_watchers v1.test",
-                        "activation_number": "0000",}
-    res = requester.checkout(checkout_payload)
-    # pprint(res)
-
-    order_id = res["order"]["order_id"]
-    res = requester.get_order(order_id)
-    # pprint(res)
-
-    file1, file2 = create_tarfile(tmp_path)
-
-
-    assert requester._oauth.has_valid_token()
-
-    for prod in (res["order"]["products"]):
-        for scene in prod["scenes"]:
-            scene_id = scene["scene_id"]
-            res = requester.get_download(scene_id)
-            # pprint(res)
-            link = res["download"]
-            parts = urlparse(link)
-            params = parse_qs(parts.query)
-            link = urlunparse((parts[0], parts[1], parts[2], "", "", ""))
-
-            path = UPath(link, params=params)
-            paths = list(unpack_archive(path, "tar"))
-            assert paths[0].path == file1
-            assert paths[1].path == file2
-            assert paths[0].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
-            assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
-
-
-@pytest.fixture(autouse=True)
 def _forget_cached_tokens():
     """Make every test fetch its own token."""
     get_oauth.cache_clear()
