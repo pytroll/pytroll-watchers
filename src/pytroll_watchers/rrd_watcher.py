@@ -1,5 +1,5 @@
 """Watcher for Copernicus RRD data."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import unquote
 
 from requests.exceptions import JSONDecodeError
@@ -8,6 +8,7 @@ from upath import UPath
 from pytroll_watchers.dataspace_watcher import get_oauth
 
 BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
+SENSING_LOOKBACK = timedelta(hours=48)
 
 
 class RRDError(Exception):
@@ -210,7 +211,29 @@ class RRDPoller:
 
     def __init__(self, search_filter, rrd_auth, order_config, polling_interval, archived_since):
         """Set up the poller, to handle the data archived after `archived_since`."""
+        self._requester = RRDRequests(rrd_auth)
+        self._search_filter = search_filter
+        self._order_config = order_config
+        self._polling_interval = polling_interval
+        self._archived_since = archived_since
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
-        return []
+        order_id = self._order_new_data(now)
+        if order_id is not None:
+            yield from self._available_acquisitions(order_id)
+
+    def _order_new_data(self, now):
+        """Order the data archived since the last poll, and return the order id, or None if there was none."""
+        sensed_since = now - SENSING_LOOKBACK
+        found = search_collections(self._requester, self._search_filter, sensed_since, now)
+        new = archived_between(found, self._archived_since, now - self._polling_interval)
+        request = create_search_dict(sensed_since, now, self._search_filter["collections"],
+                                     self._search_filter["polygon"], self._search_filter["metadata"])
+        return place_order(self._requester, request, new, self._order_config)
+
+    def _available_acquisitions(self, order_id):
+        """Generate the paths and metadata of the available acquisitions of the order."""
+        for scenes in group_by_acquisition(available_scenes(self._requester.get_order(order_id))):
+            paths = [path for scene in scenes for path in download_links(self._requester, scene)]
+            yield paths, acquisition_metadata(scenes)
