@@ -3,6 +3,7 @@
 import os
 import tarfile
 from shutil import make_archive
+from zipfile import ZipFile
 
 import pytest
 from posttroll.message import Message
@@ -283,6 +284,21 @@ def test_unpacking_a_fetched_archive(tmp_path):
                                            message_config=message_settings,
                                            data_config=data_config))
     assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif"]
+
+
+def test_unpacking_archives_of_inferred_formats(tmp_path):
+    """Test that the format of the archives can be inferred from their names, as providers use different ones."""
+    zip_archive = tmp_path / "scene_hv.zip"
+    with ZipFile(zip_archive, "w") as archive:
+        archive.writestr("image_hv.tif", b"data")
+    paths = [UPath("file://" + str(_create_tar_gz(tmp_path, "hh"))), UPath("file://" + str(zip_archive))]
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[paths, dict()]],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(unpack=dict(format="infer"))))
+    assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif", "image_hv.tif"]
 
 
 def _publish_polarizations_as_one_message(directory, data_config):

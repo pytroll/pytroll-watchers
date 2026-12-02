@@ -6,8 +6,8 @@ searched for data sensed in the last 48 hours, and the data archived since the p
 polarizations of an acquisition together, data archived during the last polling interval waits for the next poll.
 
 The download links given by RRD are only valid for a minute, so the data should be fetched when published, with the
-`fetch` option of the `data_config` section. The products are delivered as archives, that can be unpacked into a dataset
-with the `unpack` option.
+`fetch` option of the `data_config` section. The products are delivered as archives, zip or tar depending on the
+provider, that can be unpacked into a dataset with the `unpack` option and the "infer" format.
 
 The credentials for RRD are the ones of the Copernicus dataspace, and can be passed as "username" and "password" in the
 "rrd_auth" section, as "OAUTH_USERNAME" and "OAUTH_PASSWORD" in the environment, or in a netrc file pointed to by
@@ -51,7 +51,7 @@ Example of configuration file to retrieve wide swath SAR data for ice charting:
       fetch:
         destination: /data/rrd
       unpack:
-        format: tar
+        format: infer
 """
 import logging
 from datetime import datetime, timedelta, timezone

@@ -42,7 +42,7 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
                       (adjusted) uri further. The parameter `destination` should be provided as the directory to put
                       the downloaded files in.
                       The `unpack` section that contains the packing `format` for the archive (eg "zip"), or
-                      "directory". The contents of the archive or directory will be published as a "dataset".
+                      "directory", or "infer" to choose between "zip" and "tar" from the name of each archive. The contents of the archive or directory will be published as a "dataset".
                       It is also possible to set the boolean "include_dir_in_uid" to true so that the full relative
                       path of the file is provided as uid instead of just its basename (False by default). This is
                       needed for packages whose members have generic names (eg SAFE/SEN3, where every package
@@ -127,6 +127,8 @@ def prepare_data(file_item, data_config):
 
     unpack_info = data_config.pop("unpack", {})
     unpack = unpack_info.get("format", None)
+    if unpack == "infer":
+        unpack = _archive_format(file_item)
 
     include_dir = unpack_info.get("include_dir_in_uid", False)
 
@@ -143,6 +145,11 @@ def prepare_data(file_item, data_config):
         file_location = _build_file_location(file_item)
         metadata.update(file_location)
     return metadata
+
+
+def _archive_format(file_item):
+    """Infer the format of the archive from its name: zip, or else tar (eg .tar, .tar.gz, .tgz)."""
+    return "zip" if str(file_item).endswith(".zip") else "tar"
 
 
 def _uid_within_dir(file_item, dirname, include_dir):
