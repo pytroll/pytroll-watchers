@@ -21,7 +21,7 @@ class RRDRequests:
     def search(self, payload):
         """Search the catalogue with the given payload."""
         result = self._oauth.post(BASE_URL + "/sor/mw/search", payload)
-        if result["error"] == "true":
+        if _reports_an_error(result):
             raise RRDError
         return result
 
@@ -48,6 +48,11 @@ class RRDRequests:
     def get_download(self, scene_id):
         """Get the download link."""
         return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0")
+
+def _reports_an_error(result):
+    """Tell if RRD reports an error, knowing it reports finding nothing as an error without message."""
+    return result["error"] == "true" and bool(result["message"])
+
 
 def generate_download_links(filter_dict: dict, auth, storage_options):
     """Generate download links for a given filter_string."""

@@ -7,10 +7,11 @@ import pytest
 import responses
 from upath import UPath
 
-from pytroll_watchers.dataspace_watcher import token_url
+from pytroll_watchers.dataspace_watcher import get_oauth, token_url
 from pytroll_watchers.publisher import unpack_archive
 from pytroll_watchers.rrd_watcher import BASE_URL, RRDError, RRDRequests, create_search_dict, to_rrd_time
 
+NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
 ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
 
 with suppress(ImportError):
@@ -245,12 +246,26 @@ def test_ccm(tmp_path):
             assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
 
 
-@responses.activate
+@pytest.fixture(autouse=True)
+def _forget_cached_tokens():
+    """Make every test fetch its own token."""
+    get_oauth.cache_clear()
+
+
 def test_search_raises_when_rrd_reports_an_error():
     """Test that an error reported by RRD is raised."""
-    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
-    responses.post(BASE_URL + "/sor/mw/search",
-                   json={"type": "FeatureCollection", "features": [], "numberReturned": 0, "error": "true",
-                         "message": ACCESS_ERROR_MESSAGE})
     with pytest.raises(RRDError):
-        RRDRequests(dict(username="user_with_error", password="pass")).search({})  # noqa: S106
+        _search_answered_with(dict(NOTHING_FOUND, message=ACCESS_ERROR_MESSAGE))
+
+
+def test_search_finding_nothing_is_not_an_error():
+    """Test that an empty search result, which RRD reports as an error without message, is not raised."""
+    assert _search_answered_with(NOTHING_FOUND)["features"] == []
+
+
+@responses.activate
+def _search_answered_with(answer):
+    """Search, with RRD giving the provided answer."""
+    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
+    responses.post(BASE_URL + "/sor/mw/search", json=answer)
+    return RRDRequests(dict(username="user", password="pass")).search({})  # noqa: S106
