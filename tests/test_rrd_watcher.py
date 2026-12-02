@@ -573,6 +573,18 @@ def test_polling_logs_the_errors_reported_by_rrd(caplog):
     assert "Service timeout or unreachable" in caplog.text
 
 
+@responses.activate
+def test_polling_keeps_an_order_pending_when_it_cannot_be_checked():
+    """Test that an error checking an order is logged, and the order checked again at the next poll."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": True, "message": "Unreachable"})
+    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
 def _stub_rrd_with_the_recorded_scene_newly_archived():
     """Make RRD find the recorded scene, archived in the window, and accept to order it."""
     _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"),

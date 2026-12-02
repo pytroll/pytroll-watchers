@@ -232,7 +232,11 @@ class RRDPoller:
     def _publish_pending_orders(self):
         """Generate the available acquisitions of the pending orders, and forget the orders once completed."""
         for order_id in list(self._pending_orders):
-            order = self._requester.get_order(order_id)
+            try:
+                order = self._requester.get_order(order_id)
+            except RRDError as err:
+                logger.error(f"Could not check order {order_id}: {err}")
+                continue
             yield from self._available_acquisitions(order)
             if is_completed(order):
                 self._pending_orders.remove(order_id)
