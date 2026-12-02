@@ -329,6 +329,16 @@ def test_place_order_empties_the_cart_before_adding_the_items_found():
     assert requested_urls.index(ordering["empty_cart"].url) < requested_urls.index(ordering["add_to_cart"].url)
 
 
+@responses.activate
+def test_place_order_raises_when_the_items_cannot_be_added_to_the_cart():
+    """Test that an error adding to the cart is raised."""
+    _stub_ordering()
+    responses.upsert(responses.POST, BASE_URL + "/dred/mw/addtocart",
+                     json={"error": True, "message": "Too many items in the cart"})
+    with pytest.raises(RRDError, match="Too many items in the cart"):
+        _place_order()
+
+
 def _stub_ordering():
     """Make RRD accept every step of an order, and return the stubs of each step."""
     _stub_token()

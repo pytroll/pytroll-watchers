@@ -16,6 +16,13 @@ class RRDRequests:
         """Initialise the request."""
         self._oauth =  get_oauth(**auth)
 
+    def _post(self, endpoint, payload):
+        """Post the payload to the endpoint, and raise the error RRD reports if any."""
+        result = self._oauth.post(BASE_URL + endpoint, payload)
+        if _reports_an_error(result):
+            raise RRDError(result["message"])
+        return result
+
     def get_profile(self):
         """Get the profile."""
         return self._oauth.get(BASE_URL + "/dred/mw/getprofile")
@@ -23,12 +30,9 @@ class RRDRequests:
     def search(self, payload):
         """Search the catalogue with the given payload."""
         try:
-            result = self._oauth.post(BASE_URL + "/sor/mw/search", payload)
+            return self._post("/sor/mw/search", payload)
         except JSONDecodeError as err:
             raise RRDError from err
-        if _reports_an_error(result):
-            raise RRDError(result["message"])
-        return result
 
     def get_cart(self):
         """Get the cart."""
@@ -36,7 +40,7 @@ class RRDRequests:
 
     def add_to_cart(self, payload):
         """Add to the cart."""
-        return self._oauth.post(BASE_URL + "/dred/mw/addtocart", payload)
+        return self._post("/dred/mw/addtocart", payload)
 
     def empty_cart(self):
         """Empty the cart."""
