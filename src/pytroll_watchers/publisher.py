@@ -30,7 +30,8 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
 
     Args:
         generator: the generator to use for producing files. The generator must yield tuples of
-            (filename, file_metadata).
+            (filename, file_metadata). The filename can also be a list of filenames, eg of archives to unpack, to
+            publish their files together as one dataset.
         config: the configuration containing the parameters to use for publishing data. It should contain the following
                 sections:
                   - publisher_config: The configuration dictionary to pass to the posttroll publishing functions.
@@ -92,7 +93,10 @@ def _create_message(file_item, file_metadata, config):
     message_parameters.update(message_config)
     message_parameters.setdefault("data", {})
 
-    file_location_info = prepare_data(file_item, data_config)
+    if isinstance(file_item, list):
+        file_location_info = _prepare_data_as_one_dataset(file_item, data_config)
+    else:
+        file_location_info = prepare_data(file_item, data_config)
     message_parameters["data"].update(file_location_info)
 
     aliases = message_parameters.pop("aliases", {})
@@ -102,6 +106,12 @@ def _create_message(file_item, file_metadata, config):
     message_parameters["subject"] = message_parameters["subject"].format(**message_parameters["data"])
 
     return Message(**message_parameters)
+
+
+def _prepare_data_as_one_dataset(file_items, data_config):
+    """Prepare the data of each file item, and gather the files they contain in one dataset."""
+    return {"dataset": [file_location for file_item in file_items
+                        for file_location in prepare_data(file_item, deepcopy(data_config))["dataset"]]}
 
 
 def prepare_data(file_item, data_config):

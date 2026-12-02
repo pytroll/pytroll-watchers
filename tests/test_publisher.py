@@ -256,3 +256,31 @@ def test_unpacking_tar_can_include_dir_in_uid(tmp_path):
 
     msg = Message.decode(messages[0])
     assert msg.data["dataset"][0]["uid"] == package + "/xfdumanifest.xml"
+
+
+def test_unpacking_several_archives_to_one_dataset(tmp_path):
+    """Test that the archives of a list of paths are unpacked to one dataset, eg one archive per polarization."""
+    paths = [UPath("file://" + str(_create_tar_gz(tmp_path, polarization))) for polarization in ("hh", "hv")]
+
+    publisher_settings = dict(nameservers=False, port=1979)
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    data_config = dict(unpack=dict(format="tar"))
+
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[paths, dict()]],
+                                      dict(publisher_config=publisher_settings,
+                                           message_config=message_settings,
+                                           data_config=data_config))
+
+    uids = [file_location["uid"] for file_location in Message.decode(messages[0]).data["dataset"]]
+    assert uids == ["image_hh.tif", "image_hv.tif"]
+
+
+def _create_tar_gz(directory, polarization):
+    """Create a gzipped tar archive containing an image of the polarization."""
+    image = directory / f"image_{polarization}.tif"
+    image.write_bytes(b"data")
+    archive = directory / f"scene_{polarization}.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(image, arcname=image.name)
+    return archive
