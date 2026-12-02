@@ -603,6 +603,16 @@ def test_polling_publishes_each_scene_of_an_order_once():
     assert [metadata for _, metadata in published] == [acquisition_metadata([second_scene])]
 
 
+@responses.activate
+def test_polling_warns_about_the_scenes_that_failed(caplog):
+    """Test that the scenes of a completed order that did not become available are reported."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999",
+                     json={"error": False, "order": _recorded_order_with_scene_status("processing_failed")})
+    list(_poller().poll(WINDOW_END))
+    assert "07ca78a3-bb9b-4e58-86e9-c8cb4d005705 failed: processing_failed" in caplog.text
+
+
 def _order_of(*scenes, status):
     """Build an order of the scenes, in the given status."""
     order = _recorded_order()

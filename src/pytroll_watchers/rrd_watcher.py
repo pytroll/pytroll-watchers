@@ -129,7 +129,12 @@ def place_order(requester, request, found, order_config):
 
 def available_scenes(order):
     """Get the scenes of the order that are available for download."""
-    return [scene for scene in _scenes_of(order) if scene["ccme_order"]["order_status"] == "available"]
+    return [scene for scene in _scenes_of(order) if _status_of(scene) == "available"]
+
+
+def _status_of(scene):
+    """Get the status of the scene in its order."""
+    return scene["ccme_order"]["order_status"]
 
 
 def _scenes_of(order):
@@ -240,7 +245,14 @@ class RRDPoller:
                 continue
             yield from self._available_acquisitions(order)
             if is_completed(order):
-                self._pending_orders.remove(order_id)
+                self._forget_completed_order(order_id, order)
+
+    def _forget_completed_order(self, order_id, order):
+        """Stop checking the completed order, and report the scenes of it that failed."""
+        self._pending_orders.remove(order_id)
+        for scene in _scenes_of(order):
+            if _status_of(scene) != "available":
+                logger.warning(f"Scene {scene['item']['id']} failed: {_status_of(scene)}")
 
     def _order_new_data(self, now):
         """Order the data archived since the last poll, and add the order to the pending ones."""
