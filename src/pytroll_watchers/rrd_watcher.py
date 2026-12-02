@@ -152,9 +152,16 @@ def _search_collection(requester, collection_id, search_filter, start_time, end_
 
 
 def place_order(requester, request, found, order_config):
-    """Order the items found, and return the id of the order."""
+    """Order the items found, and return the id of the order, or None if nothing was found."""
+    if _nothing_in(found):
+        return None
     requester.empty_cart()
     requester.add_to_cart({"order_type": "archive", "request": request, "collections": found})
     checkout = requester.checkout({"activation_number": order_config["activation_number"],
                                    "order_description": order_config["description"]})
     return checkout["order"]["order_id"]
+
+
+def _nothing_in(found):
+    """Tell if no item was found in any collection."""
+    return not any(collection["items"] for collection in found)

@@ -21,6 +21,7 @@ from pytroll_watchers.rrd_watcher import (
 )
 
 FOUND_IN_COLLECTION_1 = [{"collection_id": 1, "items": [{"id": "scene_1"}]}]
+ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
 SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z"}
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
 ACCESS_ERROR_MESSAGE = "ARCHIVE ACCESS ERROR : \n User has no access rights for Archive on sensorType SAR \n"
@@ -348,6 +349,13 @@ def test_place_order_raises_when_the_cart_cannot_be_emptied():
 
 
 @responses.activate
+def test_place_order_does_not_order_when_nothing_was_found():
+    """Test that no order is placed, and no request sent, when nothing was found."""
+    nothing_found = [{"collection_id": 1, "items": []}, {"collection_id": 13, "items": []}]
+    assert place_order(_requester(), SEARCH_REQUEST, nothing_found, ORDER_CONFIG) is None
+
+
+@responses.activate
 def _place_order_with_rrd_failing_at(endpoint, message):
     """Place an order, with RRD reporting an error with the message at the endpoint."""
     _stub_ordering()
@@ -367,8 +375,7 @@ def _stub_ordering():
 
 def _place_order():
     """Place an order for an item found in collection 1."""
-    return place_order(_requester(), SEARCH_REQUEST, FOUND_IN_COLLECTION_1,
-                       {"activation_number": "1337", "description": "pytroll"})
+    return place_order(_requester(), SEARCH_REQUEST, FOUND_IN_COLLECTION_1, ORDER_CONFIG)
 
 
 def _sent_json(stub):
