@@ -1,0 +1,254 @@
+"""Tests for the rrd watcher."""
+from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlparse, urlunparse
+
+import responses
+import truststore
+from upath import UPath
+
+from pytroll_watchers.publisher import unpack_archive
+from pytroll_watchers.rrd_watcher import RRDRequests
+
+truststore.inject_into_ssl()
+# from responses import _recorder
+
+
+
+def create_tarfile(tmp_path) -> (str, str):
+    """Create a tarfile."""
+    import os
+    import tarfile
+    file1 = os.path.join("IMAGEDATA", "IMAGE_HH_SRA_wide_001.tif")
+    file2 = os.path.join("PREVIEW", "BROWSE.tif")
+    path1 = tmp_path / file1
+    path2 = tmp_path / file2
+    path1.parent.mkdir()
+    path2.parent.mkdir()
+    with path1.open("w"):
+        pass
+    with path2.open("w"):
+        pass
+    with tarfile.open("ccm_file.tar.gz", "w|gz") as tfile:
+        tfile.add(path1, file1)
+        tfile.add(path2, file2)
+    return file1, file2
+
+
+def to_rrd_time(time_instance):
+    """Convert to RRD time."""
+    return time_instance.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def create_search_payload(start_time, end_time) -> dict:
+    """Create a search payload."""
+    search_payload = {
+            "datetime": f"{to_rrd_time(start_time)}/{to_rrd_time(end_time)}",
+            "collections": [
+                1
+            ],
+            "filter": {
+                "op": "and",
+                "args": [
+                    {
+                        "op": "in",
+                        "args": [
+                            {
+                                "property": "resolution_class"
+                                },
+                            ["HR1", "HR2", "MR1"]
+                            ]
+                        },
+                    {
+                        "op": "in",
+                        "args": [
+                            {
+                                "property": "metadata_source"
+                                },
+                            [
+                            "ROLLING_ARCHIVE",
+                                ]
+                            ]
+                        },
+                    {
+                        "op": "in",
+                        "args": [
+                            {
+                                "property": "sar:instrument_mode"
+                                },
+                            ["SAR_ST_S", "SAR_HS_S_300", "SAR_HS_D_150", "SAR_SM_S", "SAR_SM_D", "SAR_SC_S", "SAR_WS_S",
+      "Spotlight-2", "Spotlight-2B", "Spotlight-2C", "Spotlight-2 OQS", "StripMap", "Quadpol", "PingPong",
+      "ScanSAR Wide", "ScanSAR Huge", "ScanSAR-1", "ScanSAR-2",
+      "Wide Ultrafine", "Wide Multi-Look Fine", "Wide", "Ultrafine", "Multi-Look Fine",
+      "SPOTLIGHT_EXTENDED_DWELL", "SPOTLIGHT", "STRIPMAP", "SCAN"]
+                            ]
+                        },
+                    {
+                        "op": "in",
+                        "args": [
+                            {
+                                "property": "sar:polarizations"
+                                },
+                            ["HV", "HH", "VV", "VH", "HH_VV", "HH_HV", "VV_VH"]
+                            ]
+                        }
+                    ]
+                },
+            "intersects": {"type": "Polygon", "coordinates": [[[9.08, 60.00],
+                                                              [16.25, 59.77],
+                                                              [17.50, 63.06],
+                                                              [21.83, 66.02],
+                                                              [26.41, 65.75],
+                                                              [22.22, 60.78],
+                                                              [28.90, 60.82],
+                                                              [30.54, 60.01],
+                                                              [20.20, 53.57],
+                                                              [9.06, 53.50],
+                                                              [9.08, 60.00]]]}
+            # "intersects": {"type":"Polygon",
+            # "coordinates":[[[19.676514,61.627286],[19.676514,66.947274],
+            # [34.068604,66.947274],[34.068604,61.627286],[19.676514,61.627286]]]}
+            }
+    return search_payload
+
+
+@responses.activate
+def test_generate_download_links(tmp_path):
+    """Test generating the download links."""
+    responses._add_from_file("rrd2.yaml")
+    from pytroll_watchers.rrd_watcher import generate_download_links
+
+    username = "user4"
+    password = "pass4"  # noqa
+    auth = dict(username=username, password=password)
+
+    start_time = datetime(2025, 4, 25, 5, 0, 0, tzinfo=timezone.utc)
+    end_time = datetime(2025, 4, 25, 5, 59, 0, tzinfo=timezone.utc)
+    polygon = [[9.08, 60.00],
+               [16.25, 59.77],
+               [17.50, 63.06],
+               [21.83, 66.02],
+               [26.41, 65.75],
+               [22.22, 60.78],
+               [28.90, 60.82],
+               [30.54, 60.01],
+               [20.20, 53.57],
+               [9.06, 53.50],
+               [9.08, 60.00]]
+
+    mda = {"resolution_class": ["HR1", "HR2", "MR1"],
+           "metadata_source": ["ROLLING_ARCHIVE"],
+           "sar:instrument_mode": ["SAR_ST_S", "SAR_HS_S_300", "SAR_HS_D_150", "SAR_SM_S", "SAR_SM_D", "SAR_SC_S",
+                                   "SAR_WS_S", "Spotlight-2", "Spotlight-2B", "Spotlight-2C", "Spotlight-2 OQS",
+                                   "StripMap", "Quadpol", "PingPong", "ScanSAR Wide", "ScanSAR Huge", "ScanSAR-1",
+                                   "ScanSAR-2", "Wide Ultrafine", "Wide Multi-Look Fine", "Wide", "Ultrafine",
+                                   "Multi-Look Fine", "SPOTLIGHT_EXTENDED_DWELL", "SPOTLIGHT", "STRIPMAP", "SCAN"],
+           "sar:polarizations": ["HV", "HH", "VV", "VH", "HH_VV", "HH_HV", "VV_VH"]
+          }
+    collections = [1]
+    filter_dict = create_search_dict(start_time, end_time, collections, polygon, mda)
+    generate_download_links(filter_dict, auth, None)
+
+
+def test_create_search_dict():
+    """Test the search dict creation."""
+    start_time = datetime(2025, 4, 25, 5, 0, 0, tzinfo=timezone.utc)
+    end_time = datetime(2025, 4, 25, 5, 59, 0, tzinfo=timezone.utc)
+    polygon = [[9.08, 60.00],
+               [16.25, 59.77],
+               [17.50, 63.06],
+               [21.83, 66.02],
+               [26.41, 65.75],
+               [22.22, 60.78],
+               [28.90, 60.82],
+               [30.54, 60.01],
+               [20.20, 53.57],
+               [9.06, 53.50],
+               [9.08, 60.00]]
+
+    mda = {"resolution_class": ["HR1", "HR2", "MR1"],
+           "metadata_source": ["ROLLING_ARCHIVE"],
+           "sar:instrument_mode": ["SAR_ST_S", "SAR_HS_S_300", "SAR_HS_D_150", "SAR_SM_S", "SAR_SM_D", "SAR_SC_S",
+                                   "SAR_WS_S", "Spotlight-2", "Spotlight-2B", "Spotlight-2C", "Spotlight-2 OQS",
+                                   "StripMap", "Quadpol", "PingPong", "ScanSAR Wide", "ScanSAR Huge", "ScanSAR-1",
+                                   "ScanSAR-2", "Wide Ultrafine", "Wide Multi-Look Fine", "Wide", "Ultrafine",
+                                   "Multi-Look Fine", "SPOTLIGHT_EXTENDED_DWELL", "SPOTLIGHT", "STRIPMAP", "SCAN"],
+           "sar:polarizations": ["HV", "HH", "VV", "VH", "HH_VV", "HH_HV", "VV_VH"]
+          }
+    collections = [1]
+    res = create_search_dict(start_time, end_time, collections, polygon, mda)
+    assert res == create_search_payload(start_time, end_time)
+
+def create_search_dict(start_time, end_time, collections=None, polygon=None, mda=None):
+    """Create the search dict."""
+    search = {"datetime": f"{to_rrd_time(start_time)}/{to_rrd_time(end_time)}"}
+    if collections:
+        search["collections"] = collections
+    if mda:
+        search["filter"] = {"op": "and",
+                            "args": [{"op": "in", "args": [{"property": key}, values]}
+                                     for key, values in mda.items()]}
+    if polygon:
+        search["intersects"] = {"type": "Polygon", "coordinates": [polygon]}
+    return search
+
+
+
+
+@responses.activate
+# @_recorder.record(file_path="rrd2.yaml")
+def test_ccm(tmp_path):
+    """Test the ccm as a whole."""
+    # responses._add_from_file("tests/rrd_responses.yaml")
+    responses._add_from_file("rrd2.yaml")
+
+    start_time = datetime(2025, 4, 25, 5, 0, 0, tzinfo=timezone.utc)
+    end_time = datetime(2025, 4, 25, 5, 59, 0, tzinfo=timezone.utc)
+    # start_time = datetime(2026, 10, 20, 4, 0, 0, tzinfo=timezone.utc)
+    # end_time = datetime(2026, 10, 22, 4, 59, 0, tzinfo=timezone.utc)
+    search_payload = create_search_payload(start_time, end_time)
+
+    requester = RRDRequests(dict(netrc_host="catalogue.dataspace.copernicus.eu"))
+    res = requester.search(search_payload)
+
+    # from pprint import pprint
+
+    cart_payload = {"order_type": "archive",
+                    "request": search_payload,
+                    "collections": [{"collection_id": "1",
+                                     "items": res["features"]}]}
+    res = requester.add_to_cart(cart_payload)
+    # TODO assert cart
+    # pprint(res:=requester.get_cart())
+
+    assert len(res["quote"]["products"]) == 1
+    assert len(res["quote"]["products"][0]["scenes"]) == 2
+    checkout_payload = {"order_description": "pytroll_watchers v1.test",
+                        "activation_number": "0000",}
+    res = requester.checkout(checkout_payload)
+    # pprint(res)
+
+    order_id = res["order"]["order_id"]
+    res = requester.get_order(order_id)
+    # pprint(res)
+
+    file1, file2 = create_tarfile(tmp_path)
+
+
+    assert requester._oauth.has_valid_token()
+
+    for prod in (res["order"]["products"]):
+        for scene in prod["scenes"]:
+            scene_id = scene["scene_id"]
+            res = requester.get_download(scene_id)
+            # pprint(res)
+            link = res["download"]
+            parts = urlparse(link)
+            params = parse_qs(parts.query)
+            link = urlunparse((parts[0], parts[1], parts[2], "", "", ""))
+
+            path = UPath(link, params=params)
+            paths = list(unpack_archive(path, "tar"))
+            assert paths[0].path == file1
+            assert paths[1].path == file2
+            assert paths[0].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
+            assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])

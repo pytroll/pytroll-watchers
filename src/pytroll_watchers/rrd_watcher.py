@@ -1,0 +1,94 @@
+"""Watcher for Copernicus RRD data."""
+from pytroll_watchers.dataspace_watcher import get_oauth
+
+BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
+
+
+class RRDRequests:
+    """RRD requests."""
+    def __init__(self, auth):
+        """Initialise the request."""
+        self._oauth =  get_oauth(**auth)
+
+    def get_profile(self):
+        """Get the profile."""
+        return self._oauth.get(BASE_URL + "/dred/mw/getprofile")
+
+    def search(self, payload):
+        """Search."""
+        return self._oauth.post(BASE_URL + "/sor/mw/search", payload)
+
+    def get_cart(self):
+        """Get the cart."""
+        return self._oauth.get(BASE_URL + "/dred/mw/getcart")
+
+    def add_to_cart(self, payload):
+        """Add to the cart."""
+        return self._oauth.post(BASE_URL + "/dred/mw/addtocart", payload)
+
+    def empty_cart(self):
+        """Empty the cart."""
+        return self._oauth.post(BASE_URL + "/dred/mw/emptyCart")
+
+    def checkout(self, payload):
+        """Checkout the cart."""
+        return self._oauth.post(BASE_URL + "/dred/mw/checkout", payload)
+
+    def get_order(self, order_id):
+        """Get the order."""
+        return self._oauth.get(BASE_URL + "/dred/mw/order/" + str(order_id))
+
+    def get_download(self, scene_id):
+        """Get the download link."""
+        return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0")
+
+def generate_download_links(filter_dict: dict, auth, storage_options):
+    """Generate download links for a given filter_string."""
+    requester = RRDRequests(auth)
+    search_res = requester.search(filter_dict)
+    cart_payload = {"order_type": "archive",
+                    "request": filter_dict,
+                    "collections": [{"collection_id": "1",
+                                     "items": search_res["features"]}]}
+    requester.empty_cart()
+    cart_res = requester.add_to_cart(cart_payload)
+    if str(cart_res.get("error")).lower() == "true":
+        raise ValueError("Cannot add to cart")
+    # cart_content = requester.get_cart()
+
+    checkout_payload = {"order_description": "pytroll_watchers v1",
+                        "activation_number": "0000",}
+    checkout_res = requester.checkout(checkout_payload)
+    order_id = checkout_res["order"]["order_id"]
+    _ = requester.get_order(order_id)
+    # order_res = requester.get_order(order_id)
+    # pprint(res)
+    #
+    # file1, file2 = create_tarfile(tmp_path)
+    #
+    #
+    # assert requester._oauth.has_valid_token()
+    #
+    # for prod in (res["order"]["products"]):
+    #     for scene in prod["scenes"]:
+    #         scene_id = scene["scene_id"]
+    #         res = requester.get_download(scene_id)
+    #         # pprint(res)
+    #         link = res["download"]
+    #         from urllib.parse import parse_qs, urlparse, urlunparse
+    #
+    #         from upath import UPath
+    #
+    #         from pytroll_watchers.publisher import unpack_archive
+    #         parts = urlparse(link)
+    #         params = parse_qs(parts.query)
+    #         link = urlunparse((parts[0], parts[1], parts[2], "", "", ""))
+    #
+    #         path = UPath(link, params=params)
+    #         paths = list(unpack_archive(path, "tar"))
+    #         assert paths[0].path == file1
+    #         assert paths[1].path == file2
+    #         assert paths[0].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
+    #         assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
+    #
+    # pass
