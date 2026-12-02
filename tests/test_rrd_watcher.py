@@ -1,4 +1,5 @@
 """Tests for the rrd watcher."""
+import json
 from contextlib import suppress
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse, urlunparse
@@ -14,6 +15,7 @@ from pytroll_watchers.rrd_watcher import (
     RRDError,
     RRDRequests,
     create_search_dict,
+    place_order,
     search_collections,
     to_rrd_time,
 )
@@ -292,14 +294,54 @@ def test_search_collections_searches_each_collection_separately():
 
 
 @responses.activate
+def test_place_order_returns_the_id_of_the_order():
+    """Test that placing an order returns the id of the order created at checkout."""
+    _stub_ordering()
+    assert _place_order() == "2999"
+
+
+@responses.activate
+def test_place_order_checks_out_with_the_configured_activation_number_and_description():
+    """Test that the checkout uses the configured activation number and description."""
+    ordering = _stub_ordering()
+    _place_order()
+    assert _sent_json(ordering["checkout"]) == {"activation_number": "1337", "order_description": "pytroll"}
+
+
+def _stub_ordering():
+    """Make RRD accept every step of an order, and return the stubs of each step."""
+    _stub_token()
+    return {"empty_cart": responses.post(BASE_URL + "/dred/mw/emptyCart", json={"error": False, "quote": None}),
+            "add_to_cart": responses.post(BASE_URL + "/dred/mw/addtocart",
+                                          json={"error": False, "quote": {"quote_id": 4491}}),
+            "checkout": responses.post(BASE_URL + "/dred/mw/checkout",
+                                       json={"error": False, "order": {"order_id": "2999"}})}
+
+
+def _place_order():
+    """Place an order for an item found in collection 1."""
+    found = [{"collection_id": 1, "items": [{"id": "scene_1"}]}]
+    return place_order(_requester(), {}, found, {"activation_number": "1337", "description": "pytroll"})
+
+
+def _sent_json(stub):
+    """Get the json sent in the only request to the stub."""
+    return json.loads(stub.calls[0].request.body)
+
+
+def _requester():
+    """Create a requester for a test user."""
+    return RRDRequests(dict(username="user", password="pass"))  # noqa: S106
+
+
+@responses.activate
 def _search_collections_answered_with(collections, *answers):
     """Search the collections, with RRD giving the provided answers in turn."""
     _stub_rrd_search(*({"json": answer} for answer in answers))
     search_filter = {"collections": collections,
                      "polygon": [[9.0, 60.0], [16.0, 60.0], [16.0, 63.0], [9.0, 60.0]],
                      "metadata": {"metadata_source": ["ROLLING_ARCHIVE"]}}
-    requester = RRDRequests(dict(username="user", password="pass"))  # noqa: S106
-    return search_collections(requester, search_filter, datetime(2026, 11, 30, 4, tzinfo=timezone.utc),
+    return search_collections(_requester(), search_filter, datetime(2026, 11, 30, 4, tzinfo=timezone.utc),
                               datetime(2026, 11, 30, 5, tzinfo=timezone.utc))
 
 
@@ -312,11 +354,16 @@ def _found(*features):
 def _search_answered_with(**answer):
     """Search, with RRD giving the provided answer (arguments for `responses.post`)."""
     _stub_rrd_search(answer)
-    return RRDRequests(dict(username="user", password="pass")).search({})  # noqa: S106
+    return _requester().search({})
 
 
 def _stub_rrd_search(*answers):
     """Make RRD give a token, then the provided answers to searches in turn (arguments for `responses.post`)."""
-    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
+    _stub_token()
     for answer in answers:
         responses.post(BASE_URL + "/sor/mw/search", **answer)
+
+
+def _stub_token():
+    """Make the identity server give a token."""
+    responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})

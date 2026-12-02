@@ -145,3 +145,10 @@ def _search_collection(requester, collection_id, search_filter, start_time, end_
     payload = create_search_dict(start_time, end_time, [collection_id], search_filter["polygon"],
                                  search_filter["metadata"])
     return requester.search(payload)["features"]
+
+
+def place_order(requester, request, found, order_config):
+    """Order the items found, and return the id of the order."""
+    checkout = requester.checkout({"activation_number": order_config["activation_number"],
+                                   "order_description": order_config["description"]})
+    return checkout["order"]["order_id"]
