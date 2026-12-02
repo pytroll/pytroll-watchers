@@ -244,8 +244,12 @@ class RRDPoller:
                 logger.error(f"Could not check order {order_id}: {err}")
                 continue
             yield from self._available_acquisitions(order)
-            if is_completed(order):
+            if self._is_done_with(order):
                 self._forget_completed_order(order_id, order)
+
+    def _is_done_with(self, order):
+        """Tell if the order is completed, and all its available scenes published."""
+        return is_completed(order) and not self._unpublished(available_scenes(order))
 
     def _forget_completed_order(self, order_id, order):
         """Stop checking the completed order, and report the scenes of it that failed."""
@@ -270,7 +274,11 @@ class RRDPoller:
     def _available_acquisitions(self, order):
         """Generate the paths and metadata of the available acquisitions of the order."""
         for scenes in group_by_acquisition(self._unpublished(available_scenes(order))):
-            paths = [path for scene in scenes for path in download_links(self._requester, scene)]
+            try:
+                paths = [path for scene in scenes for path in download_links(self._requester, scene)]
+            except RRDError as err:
+                logger.error(f"Could not get the download links of order {order['order_id']}: {err}")
+                continue
             yield paths, acquisition_metadata(scenes)
             self._published_scene_ids.update(scene["scene_id"] for scene in scenes)
 

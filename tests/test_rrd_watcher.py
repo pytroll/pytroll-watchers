@@ -604,6 +604,20 @@ def test_polling_publishes_each_scene_of_an_order_once():
 
 
 @responses.activate
+def test_polling_publishes_a_scene_later_when_its_links_cannot_be_got():
+    """Test that an error getting the download links is logged, and the scene published at the next poll."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                     json={"error": True, "message": "Unreachable"})
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
 def test_polling_warns_about_the_scenes_that_failed(caplog):
     """Test that the scenes of a completed order that did not become available are reported."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
