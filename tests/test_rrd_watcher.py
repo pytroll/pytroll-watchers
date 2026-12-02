@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 
 import pytest
 import responses
+from freezegun import freeze_time
 from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth, token_url
@@ -21,6 +22,7 @@ from pytroll_watchers.rrd_watcher import (
     available_scenes,
     create_search_dict,
     download_links,
+    file_generator,
     group_by_acquisition,
     is_completed,
     place_order,
@@ -632,6 +634,16 @@ def _order_of(*scenes, status):
     order = _recorded_order()
     order["products"][0]["scenes"] = list(scenes)
     return dict(order, order_status=status)
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_generator_publishes_the_new_data():
+    """Test that the file generator polls RRD with the configuration, and publishes the new data."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    generator = file_generator(filter=dict(SEARCH_FILTER, collections=[1]), rrd_auth=AUTH, order=ORDER_CONFIG,
+                               polling_interval=dict(seconds=0), start_from=dict(hours=1))
+    assert [metadata for _, metadata in generator] == [_recorded_acquisition_metadata()]
 
 
 def _stub_rrd_with_the_recorded_scene_newly_archived():

@@ -1,11 +1,12 @@
 """Watcher for Copernicus RRD data."""
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 from requests.exceptions import JSONDecodeError
 from upath import UPath
 
+from pytroll_watchers.common import run_every
 from pytroll_watchers.dataspace_watcher import get_oauth
 
 logger = logging.getLogger(__name__)
@@ -285,3 +286,12 @@ class RRDPoller:
     def _unpublished(self, scenes):
         """Keep the scenes not published yet."""
         return [scene for scene in scenes if scene["scene_id"] not in self._published_scene_ids]
+
+
+def file_generator(filter, rrd_auth, order, polling_interval, start_from):  # noqa: A002
+    """Generate the paths and metadata of the new data of RRD, polling it regularly."""
+    polling_interval = timedelta(**polling_interval)
+    poller = RRDPoller(filter, rrd_auth, order, polling_interval,
+                       datetime.now(timezone.utc) - timedelta(**start_from))
+    for _ in run_every(polling_interval):
+        yield from poller.poll(datetime.now(timezone.utc))
