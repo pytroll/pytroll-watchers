@@ -58,9 +58,9 @@ class RRDRequests:
         """Get the order."""
         return self._get(f"/dred/mw/order/{order_id}")["order"]
 
-    def get_download(self, scene_id):
-        """Get the download link."""
-        return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0")
+    def get_download(self, scene_id, index):
+        """Get the signed url to download the file with the given index of the scene."""
+        return self._oauth.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index={index}")
 
 def _checked(result):
     """Raise the error RRD reports in the result if any, otherwise return the result."""
@@ -139,7 +139,13 @@ def is_completed(order):
 
 def download_links(requester, scene):
     """Get the links to download the files of the scene."""
-    return [_as_signed_path(requester.get_download(scene["scene_id"])["download"])]
+    return [_as_signed_path(requester.get_download(scene["scene_id"], file_index)["download"])
+            for file_index in range(_number_of_files(scene))]
+
+
+def _number_of_files(scene):
+    """Get the number of files delivered for the scene."""
+    return len(scene["ccme_order"]["stac_ingestion_list"])
 
 
 def _as_signed_path(signed_url):

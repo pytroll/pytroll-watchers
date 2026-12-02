@@ -394,13 +394,21 @@ def test_download_links_keep_the_plus_signs_of_the_signature():
     assert link.storage_options["params"]["X-Amz-Signature"] == "0123+abcd"
 
 
+def test_download_links_give_one_link_per_file_of_the_scene():
+    """Test that each file of the scene gets its download link."""
+    links = _download_links_answered_with(f"{ARCHIVE_URL}.0?{SIGNATURE_QUERY}", f"{ARCHIVE_URL}.1?{SIGNATURE_QUERY}")
+    assert [str(link) for link in links] == [ARCHIVE_URL + ".0", ARCHIVE_URL + ".1"]
+
+
 @responses.activate
-def _download_links_answered_with(signed_url):
-    """Get the download links of the recorded scene, with RRD giving the signed url."""
+def _download_links_answered_with(*signed_urls):
+    """Get the download links of the recorded scene, delivered as one file per signed url given by RRD."""
     _stub_token()
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
-                  json={"error": False, "download": signed_url})
+    for index, signed_url in enumerate(signed_urls):
+        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId=30437&index={index}",
+                      json={"error": False, "download": signed_url})
     scene = available_scenes(_recorded_order())[0]
+    scene["ccme_order"]["stac_ingestion_list"] = [{"stac_item_id": scene["item"]["id"]}] * len(signed_urls)
     return download_links(_requester(), scene)
 
 
