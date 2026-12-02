@@ -13,6 +13,7 @@ from posttroll.testing import patched_publisher
 from upath import UPath
 
 from pytroll_watchers.dataspace_watcher import get_oauth, token_url
+from pytroll_watchers.main_interface import get_publisher_for_backend
 from pytroll_watchers.publisher import unpack_archive
 from pytroll_watchers.rrd_watcher import (
     BASE_URL,
@@ -659,6 +660,11 @@ def test_file_publisher_publishes_the_new_data():
     with patched_publisher() as messages:
         file_publisher(config)
     assert Message.decode(messages[0]).data["platform_name"] == "TSX-1"
+
+
+def test_rrd_is_a_backend_of_the_watchers():
+    """Test that the rrd watcher can be used with `backend: rrd`."""
+    assert get_publisher_for_backend("rrd") == file_publisher
 
 
 FS_CONFIG = dict(filter=dict(SEARCH_FILTER, collections=[1]), rrd_auth=AUTH, order=ORDER_CONFIG,
