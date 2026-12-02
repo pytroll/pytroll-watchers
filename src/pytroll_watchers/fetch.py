@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import fsspec
+from upath import UPath
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,8 @@ def fetch_file(file_to_fetch, download_dir, filesystem=None):
     """Fetch a file.
 
     Args:
-        file_to_fetch: The Path of the file to fetch. Can be a UPath from universal_path.
+        file_to_fetch: The Path of the file to fetch. Can be a UPath from universal_path, whose storage options are
+            then used.
         download_dir: The directory to download the file to.
         filesystem: The file system to use if provided. Should be a dictionary that will be fed to fsspec.
 
@@ -33,6 +35,8 @@ def fetch_file(file_to_fetch, download_dir, filesystem=None):
 
     if filesystem:
         downloaded_file = _fetch_from_json_filesystem(file_to_fetch, download_dir, filesystem)
+    elif isinstance(file_to_fetch, UPath):
+        downloaded_file = _fetch_from_filesystem(file_to_fetch.path, download_dir, file_to_fetch.fs)
     else:
         downloaded_file = _fetch_from_uri(file_to_fetch, download_dir)
     logger.info(f"Fetched {str(downloaded_file)}")
