@@ -52,7 +52,7 @@ class RRDRequests:
 
     def get_order(self, order_id):
         """Get the order."""
-        return self._oauth.get(BASE_URL + "/dred/mw/order/" + str(order_id))
+        return self._oauth.get(BASE_URL + "/dred/mw/order/" + str(order_id))["order"]
 
     def get_download(self, scene_id):
         """Get the download link."""

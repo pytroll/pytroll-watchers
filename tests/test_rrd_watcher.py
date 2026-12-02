@@ -348,10 +348,23 @@ def test_an_order_still_processing_is_not_completed():
     assert not is_completed(dict(_recorded_order(), order_status="Processing"))
 
 
+@responses.activate
+def test_get_order_gives_the_order():
+    """Test that getting an order gives the order of RRD's answer."""
+    _stub_token()
+    responses.get(BASE_URL + "/dred/mw/order/9864", json=_recorded_order_answer())
+    assert _requester().get_order("9864") == _recorded_order()
+
+
 def _recorded_order():
     """Load the order recorded after checking out one scene."""
+    return _recorded_order_answer()["order"]
+
+
+def _recorded_order_answer():
+    """Load the answer of RRD when getting the order recorded after checking out one scene."""
     with open(os.path.join("tests", "rrd_order.json")) as fd:
-        return json.load(fd)["order"]
+        return json.load(fd)
 
 
 def _recorded_order_with_scene_status(status):
