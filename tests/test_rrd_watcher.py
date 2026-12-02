@@ -125,45 +125,6 @@ def create_search_payload(start_time, end_time) -> dict:
     return search_payload
 
 
-@pytest.mark.skip(reason="Draft exploration, to be replaced by unit tests in steps 2-4 of the plan")
-@responses.activate
-def test_generate_download_links(tmp_path):
-    """Test generating the download links."""
-    responses._add_from_file("rrd2.yaml")
-    from pytroll_watchers.rrd_watcher import generate_download_links
-
-    username = "user4"
-    password = "pass4"  # noqa
-    auth = dict(username=username, password=password)
-
-    start_time = datetime(2025, 4, 25, 5, 0, 0, tzinfo=timezone.utc)
-    end_time = datetime(2025, 4, 25, 5, 59, 0, tzinfo=timezone.utc)
-    polygon = [[9.08, 60.00],
-               [16.25, 59.77],
-               [17.50, 63.06],
-               [21.83, 66.02],
-               [26.41, 65.75],
-               [22.22, 60.78],
-               [28.90, 60.82],
-               [30.54, 60.01],
-               [20.20, 53.57],
-               [9.06, 53.50],
-               [9.08, 60.00]]
-
-    mda = {"resolution_class": ["HR1", "HR2", "MR1"],
-           "metadata_source": ["ROLLING_ARCHIVE"],
-           "sar:instrument_mode": ["SAR_ST_S", "SAR_HS_S_300", "SAR_HS_D_150", "SAR_SM_S", "SAR_SM_D", "SAR_SC_S",
-                                   "SAR_WS_S", "Spotlight-2", "Spotlight-2B", "Spotlight-2C", "Spotlight-2 OQS",
-                                   "StripMap", "Quadpol", "PingPong", "ScanSAR Wide", "ScanSAR Huge", "ScanSAR-1",
-                                   "ScanSAR-2", "Wide Ultrafine", "Wide Multi-Look Fine", "Wide", "Ultrafine",
-                                   "Multi-Look Fine", "SPOTLIGHT_EXTENDED_DWELL", "SPOTLIGHT", "STRIPMAP", "SCAN"],
-           "sar:polarizations": ["HV", "HH", "VV", "VH", "HH_VV", "HH_HV", "VV_VH"]
-          }
-    collections = [1]
-    filter_dict = create_search_dict(start_time, end_time, collections, polygon, mda)
-    generate_download_links(filter_dict, auth, None)
-
-
 def test_create_search_dict():
     """Test the search dict creation."""
     start_time = datetime(2025, 4, 25, 5, 0, 0, tzinfo=timezone.utc)

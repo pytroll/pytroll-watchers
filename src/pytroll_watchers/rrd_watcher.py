@@ -66,58 +66,6 @@ def _reports_an_error(result):
     return result["error"] in ("true", True) and bool(result["message"])
 
 
-def generate_download_links(filter_dict: dict, auth, storage_options):
-    """Generate download links for a given filter_string."""
-    requester = RRDRequests(auth)
-    search_res = requester.search(filter_dict)
-    cart_payload = {"order_type": "archive",
-                    "request": filter_dict,
-                    "collections": [{"collection_id": "1",
-                                     "items": search_res["features"]}]}
-    requester.empty_cart()
-    cart_res = requester.add_to_cart(cart_payload)
-    if str(cart_res.get("error")).lower() == "true":
-        raise ValueError("Cannot add to cart")
-    # cart_content = requester.get_cart()
-
-    checkout_payload = {"order_description": "pytroll_watchers v1",
-                        "activation_number": "0000",}
-    checkout_res = requester.checkout(checkout_payload)
-    order_id = checkout_res["order"]["order_id"]
-    _ = requester.get_order(order_id)
-    # order_res = requester.get_order(order_id)
-    # pprint(res)
-    #
-    # file1, file2 = create_tarfile(tmp_path)
-    #
-    #
-    # assert requester._oauth.has_valid_token()
-    #
-    # for prod in (res["order"]["products"]):
-    #     for scene in prod["scenes"]:
-    #         scene_id = scene["scene_id"]
-    #         res = requester.get_download(scene_id)
-    #         # pprint(res)
-    #         link = res["download"]
-    #         from urllib.parse import parse_qs, urlparse, urlunparse
-    #
-    #         from upath import UPath
-    #
-    #         from pytroll_watchers.publisher import unpack_archive
-    #         parts = urlparse(link)
-    #         params = parse_qs(parts.query)
-    #         link = urlunparse((parts[0], parts[1], parts[2], "", "", ""))
-    #
-    #         path = UPath(link, params=params)
-    #         paths = list(unpack_archive(path, "tar"))
-    #         assert paths[0].path == file1
-    #         assert paths[1].path == file2
-    #         assert paths[0].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
-    #         assert paths[1].storage_options["target_options"]["params"] == dict(algorithm=["md5"], expires=["60"])
-    #
-    # pass
-
-
 def to_rrd_time(time_instance):
     """Format a datetime as the millisecond precision UTC string RRD expects."""
     return time_instance.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
