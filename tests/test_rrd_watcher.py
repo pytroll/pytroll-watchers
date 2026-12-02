@@ -17,6 +17,7 @@ from pytroll_watchers.rrd_watcher import (
     RRDRequests,
     available_scenes,
     create_search_dict,
+    is_completed,
     place_order,
     search_collections,
     to_rrd_time,
@@ -335,6 +336,16 @@ def test_available_scenes_are_the_scenes_ready_for_download():
 def test_available_scenes_leaves_out_the_scenes_still_being_processed():
     """Test that scenes still being processed are not available."""
     assert available_scenes(_recorded_order_with_scene_status("processing")) == []
+
+
+def test_an_order_with_all_scenes_in_a_final_status_is_completed():
+    """Test that an order is completed when RRD says so."""
+    assert is_completed(_recorded_order())
+
+
+def test_an_order_still_processing_is_not_completed():
+    """Test that an order still processing is not completed."""
+    assert not is_completed(dict(_recorded_order(), order_status="Processing"))
 
 
 def _recorded_order():

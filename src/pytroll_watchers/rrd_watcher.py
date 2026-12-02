@@ -119,3 +119,8 @@ def available_scenes(order):
 def _scenes_of(order):
     """Get all the scenes of the order."""
     return [scene for product in order["products"] for scene in product["scenes"]]
+
+
+def is_completed(order):
+    """Tell if all the scenes of the order have reached a final status."""
+    return order["order_status"] == "Completed"
