@@ -2,7 +2,7 @@
 import json
 import os
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse, urlunparse
 
 import pytest
@@ -14,6 +14,7 @@ from pytroll_watchers.publisher import unpack_archive
 from pytroll_watchers.rrd_watcher import (
     BASE_URL,
     RRDError,
+    RRDPoller,
     RRDRequests,
     acquisition_metadata,
     archived_between,
@@ -33,6 +34,9 @@ ARCHIVE_URL = ("https://rrd-ra-general-prod.obs.eu-nl.otc.t-systems.com/"
 SIGNATURE_QUERY = ("X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261202T124300Z&X-Amz-SignedHeaders=host"
                    "&X-Amz-Credential=DUMMYKEY%2F20261202%2Feu-central-1%2Fs3%2Faws4_request"
                    "&X-Amz-Expires=60&X-Amz-Signature=0123456789abcdef")
+AUTH = dict(username="user", password="pass")  # noqa: S106
+SEARCH_FILTER = {"polygon": [[9.0, 60.0], [16.0, 60.0], [16.0, 63.0], [9.0, 60.0]],
+                 "metadata": {"metadata_source": ["ROLLING_ARCHIVE"]}}
 WINDOW_START = datetime(2026, 11, 30, 8, tzinfo=timezone.utc)
 WINDOW_END = datetime(2026, 11, 30, 9, tzinfo=timezone.utc)
 ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
@@ -514,6 +518,14 @@ def test_items_archived_after_the_time_window_are_left_out():
     assert archived_between(found, WINDOW_START, WINDOW_END) == [{"collection_id": 1, "items": [item]}]
 
 
+@responses.activate
+def test_polling_without_new_data_publishes_nothing():
+    """Test that nothing is published when nothing new was archived."""
+    _stub_rrd_search({"json": NOTHING_FOUND})
+    poller = RRDPoller(dict(SEARCH_FILTER, collections=[1]), AUTH, ORDER_CONFIG, timedelta(minutes=5), WINDOW_START)
+    assert list(poller.poll(WINDOW_END)) == []
+
+
 def _archived_at(archiving_date):
     """Build an item archived at the date."""
     return {"id": f"item_archived_at_{archiving_date}", "properties": {"ra:archiving_date": archiving_date}}
@@ -588,7 +600,7 @@ def _sent_json(stub):
 
 def _requester():
     """Create a requester for a test user."""
-    return RRDRequests(dict(username="user", password="pass"))  # noqa: S106
+    return RRDRequests(AUTH)
 
 
 @responses.activate

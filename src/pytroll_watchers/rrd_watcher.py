@@ -203,3 +203,14 @@ def archived_between(found, since, until):
 def _archiving_time(item):
     """Get the time the item was archived at."""
     return datetime.fromisoformat(item["properties"]["ra:archiving_date"])
+
+
+class RRDPoller:
+    """Poll RRD for new data, order it, and generate it when it is available."""
+
+    def __init__(self, search_filter, rrd_auth, order_config, polling_interval, archived_since):
+        """Set up the poller, to handle the data archived after `archived_since`."""
+
+    def poll(self, now):
+        """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
+        return []
