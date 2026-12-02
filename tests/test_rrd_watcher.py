@@ -255,25 +255,32 @@ def _forget_cached_tokens():
 def test_search_raises_when_rrd_reports_an_error():
     """Test that an error reported by RRD is raised."""
     with pytest.raises(RRDError, match="User has no access rights for Archive on sensorType SAR"):
-        _search_answered_with(dict(NOTHING_FOUND, message=ACCESS_ERROR_MESSAGE))
+        _search_answered_with(json=dict(NOTHING_FOUND, message=ACCESS_ERROR_MESSAGE))
 
 
 def test_search_finding_nothing_is_not_an_error():
     """Test that an empty search result, which RRD reports as an error without message, is not raised."""
-    assert _search_answered_with(NOTHING_FOUND)["features"] == []
+    assert _search_answered_with(json=NOTHING_FOUND)["features"] == []
 
 
 def test_search_raises_when_rrd_refuses_the_request():
     """Test that an http error is raised."""
     with pytest.raises(RRDError):
-        _search_answered_with({"status": 401, "error": True, "title": "Unauthorized",
-                               "message": "Cannot find Customer with SSO id OK: Token coming from internal call"},
+        _search_answered_with(json={"status": 401, "error": True, "title": "Unauthorized",
+                                    "message": "Cannot find Customer with SSO id OK: Token coming from internal call"},
                               status=401)
 
 
+
+def test_search_raises_when_the_gateway_refuses_the_request():
+    """Test that a refusal with an empty body, as the gateway does for an invalid search, is raised."""
+    with pytest.raises(RRDError):
+        _search_answered_with(body="", status=401, content_type="text/plain")
+
+
 @responses.activate
-def _search_answered_with(answer, status=200):
-    """Search, with RRD giving the provided answer."""
+def _search_answered_with(**answer):
+    """Search, with RRD giving the provided answer (arguments for `responses.post`)."""
     responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
-    responses.post(BASE_URL + "/sor/mw/search", json=answer, status=status)
+    responses.post(BASE_URL + "/sor/mw/search", **answer)
     return RRDRequests(dict(username="user", password="pass")).search({})  # noqa: S106

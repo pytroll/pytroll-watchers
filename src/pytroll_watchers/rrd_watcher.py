@@ -1,4 +1,6 @@
 """Watcher for Copernicus RRD data."""
+from requests.exceptions import JSONDecodeError
+
 from pytroll_watchers.dataspace_watcher import get_oauth
 
 BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
@@ -20,7 +22,10 @@ class RRDRequests:
 
     def search(self, payload):
         """Search the catalogue with the given payload."""
-        result = self._oauth.post(BASE_URL + "/sor/mw/search", payload)
+        try:
+            result = self._oauth.post(BASE_URL + "/sor/mw/search", payload)
+        except JSONDecodeError as err:
+            raise RRDError from err
         if _reports_an_error(result):
             raise RRDError(result["message"])
         return result
