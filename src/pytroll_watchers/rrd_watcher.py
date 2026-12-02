@@ -342,7 +342,9 @@ class RRDPoller:
             except RRDError as err:
                 logger.error(f"Could not get the download links of order {order['order_id']}: {err}")
                 continue
-            yield paths, acquisition_metadata(scenes)
+            metadata = acquisition_metadata(scenes)
+            logger.info(f"Publishing the {metadata['platform_name']} acquisition of {metadata['start_time']}")
+            yield paths, metadata
             self._published_scene_ids.update(scene["scene_id"] for scene in scenes)
 
     def _unpublished(self, scenes):

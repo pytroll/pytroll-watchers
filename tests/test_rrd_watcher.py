@@ -643,6 +643,15 @@ def test_polling_logs_the_orders_it_places(caplog):
 
 
 @responses.activate
+def test_polling_logs_the_acquisitions_it_publishes(caplog):
+    """Test that each acquisition published is logged."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    with caplog.at_level(logging.INFO):
+        list(_poller().poll(WINDOW_END))
+    assert "Publishing the TSX-1 acquisition of 2026-11-30 04:48:57.617000+00:00" in caplog.text
+
+
+@responses.activate
 def test_polling_warns_about_the_scenes_that_failed(caplog):
     """Test that the scenes of a completed order that did not become available are reported."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
