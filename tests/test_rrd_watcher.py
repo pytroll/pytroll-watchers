@@ -529,15 +529,29 @@ def test_polling_without_new_data_publishes_nothing():
 @responses.activate
 def test_polling_orders_and_publishes_the_new_data():
     """Test that newly archived data is ordered, and published with its metadata when available."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    poller = _poller()
+    published = [([str(path) for path in paths], metadata) for paths, metadata in poller.poll(WINDOW_END)]
+    assert published == [([ARCHIVE_URL], _recorded_acquisition_metadata())]
+
+
+@responses.activate
+def test_polling_again_does_not_order_the_same_data_twice():
+    """Test that the data ordered at a poll is not ordered again at the next one."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    assert list(poller.poll(WINDOW_END + timedelta(minutes=5))) == []
+
+
+def _stub_rrd_with_the_recorded_scene_newly_archived():
+    """Make RRD find the recorded scene, archived in the window, and accept to order it."""
     _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"),
                                           id="07ca78a3-bb9b-4e58-86e9-c8cb4d005705"))})
     _stub_ordering()
     responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
     responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
                   json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
-    poller = _poller()
-    published = [([str(path) for path in paths], metadata) for paths, metadata in poller.poll(WINDOW_END)]
-    assert published == [([ARCHIVE_URL], _recorded_acquisition_metadata())]
 
 
 def _poller():

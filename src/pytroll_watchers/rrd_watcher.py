@@ -226,11 +226,14 @@ class RRDPoller:
     def _order_new_data(self, now):
         """Order the data archived since the last poll, and return the order id, or None if there was none."""
         sensed_since = now - SENSING_LOOKBACK
+        archived_until = now - self._polling_interval
         found = search_collections(self._requester, self._search_filter, sensed_since, now)
-        new = archived_between(found, self._archived_since, now - self._polling_interval)
+        new = archived_between(found, self._archived_since, archived_until)
         request = create_search_dict(sensed_since, now, self._search_filter["collections"],
                                      self._search_filter["polygon"], self._search_filter["metadata"])
-        return place_order(self._requester, request, new, self._order_config)
+        order_id = place_order(self._requester, request, new, self._order_config)
+        self._archived_since = archived_until
+        return order_id
 
     def _available_acquisitions(self, order_id):
         """Generate the paths and metadata of the available acquisitions of the order."""
