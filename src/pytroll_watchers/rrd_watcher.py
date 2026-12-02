@@ -48,7 +48,7 @@ class RRDRequests:
 
     def checkout(self, payload):
         """Checkout the cart."""
-        return self._oauth.post(BASE_URL + "/dred/mw/checkout", payload)
+        return self._post("/dred/mw/checkout", payload)
 
     def get_order(self, order_id):
         """Get the order."""
