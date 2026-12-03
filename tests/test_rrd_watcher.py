@@ -498,6 +498,14 @@ def test_polling_publishes_the_data_ordered_by_another_watcher():
 
 
 @responses.activate
+def test_polling_publishes_only_the_ordered_data_it_looks_for():
+    """Test that the data of the account's orders not matching the search, eg ordered manually, is not published."""
+    _stub_rrd_search({"json": NOTHING_FOUND})
+    _stub_recent_orders(_recorded_order())
+    assert list(_poller().poll(WINDOW_END)) == []
+
+
+@responses.activate
 def test_polling_again_does_not_order_the_same_data_twice():
     """Test that the data ordered at a poll is not ordered again at the next one."""
     _stub_rrd_with_the_recorded_scene_newly_archived()

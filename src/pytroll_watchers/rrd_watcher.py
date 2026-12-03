@@ -285,6 +285,11 @@ def archived_between(found, since, until):
             for collection in found]
 
 
+def _item_ids(found):
+    """Get the ids of the items found."""
+    return {item["id"] for collection in found for item in collection["items"]}
+
+
 def _ordered_item_ids(orders):
     """Get the ids of the items in the orders."""
     return {scene["item"]["id"] for order in orders for scene in _scenes_of(order)}
@@ -321,17 +326,20 @@ class RRDPoller:
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
+        found_ids = set()
         try:
-            self._order_new_data(now)
+            found_ids = self._order_new_data(now)
         except RRDError as err:
             logger.error(f"Could not order the new data: {err}")
         yield from self._publish_pending_orders()
-        yield from self._publish_recent_orders(now)
+        yield from self._publish_recent_orders(now, found_ids)
 
-    def _publish_recent_orders(self, now):
-        """Generate the available acquisitions of the recent orders of the account."""
+    def _publish_recent_orders(self, now, found_ids):
+        """Generate the available acquisitions found by the search in the recent orders of the account."""
         for order in self._requester.list_orders(since=now - SENSING_LOOKBACK):
-            yield from self._available_acquisitions(order)
+            scenes = [scene for scene in available_scenes(order) if scene["item"]["id"] in found_ids]
+            for acquisition in group_by_acquisition(self._unpublished(scenes)):
+                yield from self._publish(acquisition, order)
 
     def _publish_pending_orders(self):
         """Generate the available acquisitions of the pending orders, and forget the orders once completed."""
@@ -371,6 +379,7 @@ class RRDPoller:
         if order_id is not None:
             logger.info(f"Ordered {_number_of_items(new)} new item(s) as order {order_id}")
             self._pending_orders.append(order_id)
+        return _item_ids(found)
 
     def _available_acquisitions(self, order):
         """Generate the paths and metadata of the available acquisitions of the order."""
