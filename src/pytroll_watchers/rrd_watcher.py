@@ -322,7 +322,7 @@ class RRDPoller:
         self._polling_interval = polling_interval
         self._archived_since = archived_since
         self._pending_orders = []
-        self._published_scene_ids = set()
+        self._published_item_ids = set()
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
@@ -401,11 +401,11 @@ class RRDPoller:
             logger.error(f"Could not publish the {metadata['platform_name']} acquisition of "
                          f"{metadata['start_time']}, retrying at the next poll: {err}")
             return
-        self._published_scene_ids.update(scene["scene_id"] for scene in scenes)
+        self._published_item_ids.update(scene["item"]["id"] for scene in scenes)
 
     def _unpublished(self, scenes):
         """Keep the scenes not published yet."""
-        return [scene for scene in scenes if scene["scene_id"] not in self._published_scene_ids]
+        return [scene for scene in scenes if scene["item"]["id"] not in self._published_item_ids]
 
 
 def file_generator(filter, rrd_auth, order, polling_interval, start_from):  # noqa: A002

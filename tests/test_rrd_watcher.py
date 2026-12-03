@@ -506,6 +506,18 @@ def test_polling_publishes_only_the_ordered_data_it_looks_for():
 
 
 @responses.activate
+def test_polling_publishes_the_data_ordered_twice_once():
+    """Test that data in two orders, eg after two watchers ordered it at the same time, is published once."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    same_item_in_another_order = dict(_recorded_scene(), scene_id=40000)
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=40000&index=0",
+                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_recent_orders(_order_of(same_item_in_another_order, status="Completed"), _recorded_order())
+    published = list(_poller().poll(WINDOW_END))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
 def test_polling_again_does_not_order_the_same_data_twice():
     """Test that the data ordered at a poll is not ordered again at the next one."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
@@ -728,8 +740,9 @@ def _scene_acquired(scene, platform, time):
 
 
 def _scene_with(scene, **properties):
-    """Copy the scene as another scene, with the item properties changed."""
-    item = dict(scene["item"], properties=dict(scene["item"]["properties"], **properties))
+    """Copy the scene as the scene of another item, with the item properties changed."""
+    item = dict(scene["item"], id=scene["item"]["id"] + "-other",
+                properties=dict(scene["item"]["properties"], **properties))
     return dict(scene, scene_id=scene["scene_id"] + 1, item=item)
 
 
