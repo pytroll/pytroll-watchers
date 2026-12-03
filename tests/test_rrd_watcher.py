@@ -482,11 +482,19 @@ def test_polling_orders_and_publishes_the_new_data():
 @responses.activate
 def test_polling_does_not_order_the_data_already_ordered():
     """Test that data already in an order of the account, eg placed by another watcher, is not ordered again."""
-    _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID))})
-    ordering = _stub_ordering()
+    ordering = _stub_rrd_with_the_recorded_scene_newly_archived()
     _stub_recent_orders(_recorded_order())
     list(_poller().poll(WINDOW_END))
     assert not ordering["add_to_cart"].calls
+
+
+@responses.activate
+def test_polling_publishes_the_data_ordered_by_another_watcher():
+    """Test that data found in an order of the account, eg placed by another watcher, is published."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    _stub_recent_orders(_recorded_order())
+    published = list(_poller().poll(WINDOW_END))
+    assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
 
 
 @responses.activate
@@ -674,13 +682,13 @@ FS_CONFIG = dict(filter=dict(SEARCH_FILTER, collections=[1]), rrd_auth=AUTH, ord
 
 
 def _stub_rrd_with_the_recorded_scene_newly_archived():
-    """Make RRD find the recorded scene, archived in the window, and accept to order it."""
-    _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"),
-                                          id="07ca78a3-bb9b-4e58-86e9-c8cb4d005705"))})
-    _stub_ordering()
+    """Make RRD find the recorded scene, archived in the window, and accept to order it, returning the order stubs."""
+    _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID))})
+    ordering = _stub_ordering()
     responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
     responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
                   json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    return ordering
 
 
 def _stub_rrd_with_the_recorded_scene_available_at_the_second_check():

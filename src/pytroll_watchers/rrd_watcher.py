@@ -326,6 +326,12 @@ class RRDPoller:
         except RRDError as err:
             logger.error(f"Could not order the new data: {err}")
         yield from self._publish_pending_orders()
+        yield from self._publish_recent_orders(now)
+
+    def _publish_recent_orders(self, now):
+        """Generate the available acquisitions of the recent orders of the account."""
+        for order in self._requester.list_orders(since=now - SENSING_LOOKBACK):
+            yield from self._available_acquisitions(order)
 
     def _publish_pending_orders(self):
         """Generate the available acquisitions of the pending orders, and forget the orders once completed."""
