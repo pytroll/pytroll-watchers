@@ -288,17 +288,18 @@ def acquisition_metadata(scenes):
     properties = first_item["properties"]
     return {"platform_name": properties["platform"],
             "sensor": properties["instrument"].lower(),
-            "start_time": min(_sensing_times(properties)),
-            "end_time": max(_sensing_times(properties)),
+            "start_time": min(_sensing_times(scenes)),
+            "end_time": max(_sensing_times(scenes)),
             "polarizations": _polarizations_of(scenes),
             "instrument_mode": properties["sar:instrument_mode"],
             "boundary": first_item["geometry"],
             "collection_id": int(properties["mission_id"])}
 
 
-def _sensing_times(properties):
-    """Get the times the sensing started and ended, in whatever order RRD gives them."""
-    return [datetime.fromisoformat(properties["start_datetime"]), datetime.fromisoformat(properties["end_datetime"])]
+def _sensing_times(scenes):
+    """Get the times the sensing of the scenes started and ended, in whatever order RRD gives them."""
+    return [datetime.fromisoformat(scene["item"]["properties"][key])
+            for scene in scenes for key in ("start_datetime", "end_datetime")]
 
 
 def _polarizations_of(scenes):

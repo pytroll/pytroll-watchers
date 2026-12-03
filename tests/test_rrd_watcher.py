@@ -811,6 +811,14 @@ def test_acquisition_metadata_ends_at_the_latest_time_even_when_rrd_swaps_them()
     assert end_time == datetime(2026, 12, 2, 16, 19, 45, 99451, tzinfo=timezone.utc)
 
 
+def test_acquisition_metadata_starts_at_the_earliest_time_of_all_the_scenes():
+    """Test that the start time covers all the scenes, eg polarizations with slightly different times."""
+    earlier_hv_scene = _scene_with(_recorded_scene(), start_datetime="2026-11-30T04:48:50.000Z",
+                                   **{"sar:polarizations": ["HV"]})
+    start_time = acquisition_metadata([_recorded_scene(), earlier_hv_scene])["start_time"]
+    assert start_time == datetime(2026, 11, 30, 4, 48, 50, tzinfo=timezone.utc)
+
+
 def _scene_with_swapped_times():
     """Copy the recorded scene, with the start time after the end time, as RRD sometimes gives them."""
     return _scene_with(_recorded_scene(), start_datetime="2026-12-02T16:19:45.099451Z",
