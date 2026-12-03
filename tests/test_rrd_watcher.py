@@ -43,6 +43,7 @@ SEARCH_FILTER = {"polygon": [[9.0, 60.0], [16.0, 60.0], [16.0, 63.0], [9.0, 60.0
                  "metadata": {"metadata_source": ["ROLLING_ARCHIVE"]}}
 WINDOW_START = datetime(2026, 11, 30, 8, tzinfo=timezone.utc)
 WINDOW_END = datetime(2026, 11, 30, 9, tzinfo=timezone.utc)
+RECORDED_ITEM_ID = "07ca78a3-bb9b-4e58-86e9-c8cb4d005705"
 ORDERS_URL = BASE_URL + "/dred/mw/orders?type=archive&sort_by=order_date&sort_order=DESC&limit=20"
 ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
 SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z"}
@@ -479,6 +480,16 @@ def test_polling_orders_and_publishes_the_new_data():
 
 
 @responses.activate
+def test_polling_does_not_order_the_data_already_ordered():
+    """Test that data already in an order of the account, eg placed by another watcher, is not ordered again."""
+    _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID))})
+    ordering = _stub_ordering()
+    _stub_recent_orders(_recorded_order())
+    list(_poller().poll(WINDOW_END))
+    assert not ordering["add_to_cart"].calls
+
+
+@responses.activate
 def test_polling_again_does_not_order_the_same_data_twice():
     """Test that the data ordered at a poll is not ordered again at the next one."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
@@ -789,8 +800,9 @@ def _search_answered_with(**answer):
 
 
 def _stub_rrd_search(*answers):
-    """Make RRD give a token, then the provided answers to searches in turn (arguments for `responses.post`)."""
+    """Make RRD give a token, no recent orders, and the answers to searches in turn (`responses.post` args)."""
     _stub_token()
+    _stub_recent_orders()
     for answer in answers:
         responses.post(BASE_URL + "/sor/mw/search", **answer)
 
@@ -798,3 +810,9 @@ def _stub_rrd_search(*answers):
 def _stub_token():
     """Make the identity server give a token."""
     responses.post(token_url, json={"access_token": "dummy", "token_type": "Bearer", "expires_in": 600})
+
+
+def _stub_recent_orders(*orders):
+    """Make RRD list the given orders as the recent orders of the user."""
+    responses.upsert(responses.GET, ORDERS_URL + "&page=1",
+                     json={"error": False, "total_items": len(orders), "total_pages": 1, "items": list(orders)})

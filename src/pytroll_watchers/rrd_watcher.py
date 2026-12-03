@@ -285,6 +285,17 @@ def archived_between(found, since, until):
             for collection in found]
 
 
+def _ordered_item_ids(orders):
+    """Get the ids of the items in the orders."""
+    return {scene["item"]["id"] for order in orders for scene in _scenes_of(order)}
+
+
+def _not_in(found, item_ids):
+    """Keep the items found that do not have one of the given ids."""
+    return [dict(collection, items=[item for item in collection["items"] if item["id"] not in item_ids])
+            for collection in found]
+
+
 def _number_of_items(found):
     """Count the items found in all the collections."""
     return sum(len(collection["items"]) for collection in found)
@@ -346,6 +357,7 @@ class RRDPoller:
         logger.info(f"Looking for data archived between {self._archived_since} and {archived_until}")
         found = search_collections(self._requester, self._search_filter, sensed_since, now)
         new = archived_between(found, self._archived_since, archived_until)
+        new = _not_in(new, _ordered_item_ids(self._requester.list_orders(since=sensed_since)))
         request = create_search_dict(sensed_since, now, self._search_filter["collections"],
                                      self._search_filter["polygon"], self._search_filter["metadata"])
         order_id = place_order(self._requester, request, new, self._order_config)
