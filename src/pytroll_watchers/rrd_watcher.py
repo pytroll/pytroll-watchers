@@ -1,9 +1,18 @@
 """Watcher for the rolling archive of the Copernicus Rapid Response Desk (RRD).
 
 The RRD rolling archive holds the data of the Copernicus Contributing Missions already ordered by RRD users. The watcher
-polls it for new data, orders it, and publishes it when available. At each poll, the configured collections are
-searched for data sensed in the last 48 hours, and the data archived since the previous poll is ordered. To publish the
-polarizations of an acquisition together, data archived during the last polling interval waits for the next poll.
+polls it for new data, orders it, and publishes it when available. At each poll:
+
+- the configured collections are searched for data sensed in the last 48 hours,
+- the data found that is not in any order of the account placed in the last 48 hours is ordered (data archived during
+  the last polling interval waits for the next poll, to order the polarizations of an acquisition together),
+- the available data of the recent orders of the account, matching the search and archived since `start_from` before
+  the watcher started, is published once, with all the polarizations of an acquisition in one message.
+
+As the orders of the account are checked at each poll, several watchers (eg for a test and a production environment)
+can use the same account and the same configuration: the data is ordered by whichever watcher finds it first, and
+published by each of them. Should two watchers order at the same time, the data may be ordered twice, but is still
+published once by each watcher. As the watcher orders whatever is in the cart, a dedicated account is recommended.
 
 The download links given by RRD are only valid for a minute, so the data should be fetched when published, with the
 `fetch` option of the `data_config` section. The products are delivered as archives, zip or tar depending on the
@@ -357,7 +366,7 @@ class RRDPoller:
         return search_collections(self._requester, self._search_filter, now - SENSING_LOOKBACK, now)
 
     def _order_new_data(self, found, now):
-        """Order the data found that was archived since the last poll, and that is not ordered yet."""
+        """Order the data found that is not ordered yet, leaving the data archived since the last poll for the next."""
         sensed_since = now - SENSING_LOOKBACK
         archived_until = now - self._polling_interval
         new = archived_between(found, self._archived_since, archived_until)
