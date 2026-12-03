@@ -348,7 +348,8 @@ class RRDPoller:
         except RRDError as err:
             logger.error(f"Could not list the recent orders: {err}")
             return
-        yield from self._publish_available(recent_orders, _item_ids(found))
+        looked_for = archived_between(found, self._archived_since, now)
+        yield from self._publish_available(recent_orders, _item_ids(looked_for))
 
     def _search(self, now):
         """Search the data sensed recently."""

@@ -529,6 +529,14 @@ def test_polling_orders_the_data_a_previous_search_missed():
 
 
 @responses.activate
+def test_polling_does_not_publish_the_data_archived_before_the_watcher_looks_for_it():
+    """Test that ordered data archived before `start_from`, eg already published before a restart, is not published."""
+    _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T07:59:59.999Z"), id=RECORDED_ITEM_ID))})
+    _stub_next_orders_lists([_recorded_order()])
+    assert list(_poller().poll(WINDOW_END)) == []
+
+
+@responses.activate
 def test_polling_again_does_not_order_the_same_data_twice():
     """Test that the data ordered at a poll is not ordered again at the next one."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
