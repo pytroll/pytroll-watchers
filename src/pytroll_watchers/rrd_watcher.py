@@ -53,6 +53,7 @@ Example of configuration file to retrieve wide swath SAR data for ice charting:
       unpack:
         format: infer
 """
+import itertools
 import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
@@ -119,9 +120,29 @@ class RRDRequests:
         """Get the order."""
         return self._get(f"/dred/mw/order/{order_id}")["order"]
 
+    def list_orders(self, since):
+        """List the orders of the user placed since the given time, newest first."""
+        orders = []
+        for page in itertools.count(1):
+            answer = self._get(f"/dred/mw/orders?type=archive&sort_by=order_date&sort_order=DESC&limit=20&page={page}")
+            recent_orders = _placed_since(answer["items"], since)
+            orders.extend(recent_orders)
+            if _is_last_page_to_read(answer, page, recent_orders):
+                return orders
+
     def get_download(self, scene_id, index):
         """Get the signed url to download the file with the given index of the scene."""
         return self._get(f"/dred/mw/getdownload?sceneId={scene_id}&index={index}")["download"]
+
+def _placed_since(orders, since):
+    """Keep the orders placed since the given time."""
+    return [order for order in orders if datetime.fromisoformat(order["order_date"]) >= since]
+
+
+def _is_last_page_to_read(answer, page, recent_orders):
+    """Tell if no more pages of orders need to be read: the last page is reached, or orders older than asked."""
+    return page >= answer["total_pages"] or len(recent_orders) < len(answer["items"])
+
 
 def _checked(result):
     """Raise the error RRD reports in the result if any, otherwise return the result."""

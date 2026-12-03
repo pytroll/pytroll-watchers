@@ -43,6 +43,7 @@ SEARCH_FILTER = {"polygon": [[9.0, 60.0], [16.0, 60.0], [16.0, 63.0], [9.0, 60.0
                  "metadata": {"metadata_source": ["ROLLING_ARCHIVE"]}}
 WINDOW_START = datetime(2026, 11, 30, 8, tzinfo=timezone.utc)
 WINDOW_END = datetime(2026, 11, 30, 9, tzinfo=timezone.utc)
+ORDERS_URL = BASE_URL + "/dred/mw/orders?type=archive&sort_by=order_date&sort_order=DESC&limit=20"
 ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
 SEARCH_REQUEST = {"datetime": "2026-11-30T04:00:00.000Z/2026-11-30T05:00:00.000Z"}
 NOTHING_FOUND = {"type": "FeatureCollection", "features": [], "numberReturned": 0, "message": "", "error": "true"}
@@ -288,6 +289,39 @@ def test_get_order_raises_when_rrd_reports_an_error():
     """Test that an error getting an order is raised."""
     with pytest.raises(RRDError, match="Order not found"):
         _get_order_answered_with({"error": True, "message": "Order not found"})
+
+
+@responses.activate
+def test_list_orders_gives_the_recent_orders():
+    """Test that listing the orders gives the recent orders of the user."""
+    _stub_token()
+    responses.get(ORDERS_URL + "&page=1",
+                  json={"error": False, "total_items": 1, "total_pages": 1, "items": [_recorded_order()]})
+    assert _requester().list_orders(since=datetime(2026, 12, 1, tzinfo=timezone.utc)) == [_recorded_order()]
+
+
+@responses.activate
+def test_list_orders_reads_the_next_pages():
+    """Test that listing the orders reads all the pages."""
+    _stub_token()
+    older_order = dict(_recorded_order(), order_id="9863", order_date="2026-12-01T12:00:00.000Z")
+    responses.get(ORDERS_URL + "&page=1",
+                  json={"error": False, "total_items": 21, "total_pages": 2, "items": [_recorded_order()]})
+    responses.get(ORDERS_URL + "&page=2",
+                  json={"error": False, "total_items": 21, "total_pages": 2, "items": [older_order]})
+    orders = _requester().list_orders(since=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    assert [order["order_id"] for order in orders] == ["9864", "9863"]
+
+
+@responses.activate
+def test_list_orders_stops_at_the_orders_placed_before_the_given_time():
+    """Test that listing the orders stops at the first order older than asked, not to read the whole history."""
+    _stub_token()
+    old_order = dict(_recorded_order(), order_id="9001", order_date="2026-11-01T12:00:00.000Z")
+    responses.get(ORDERS_URL + "&page=1",
+                  json={"error": False, "total_items": 40, "total_pages": 2, "items": [_recorded_order(), old_order]})
+    orders = _requester().list_orders(since=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    assert [order["order_id"] for order in orders] == ["9864"]
 
 
 @responses.activate
