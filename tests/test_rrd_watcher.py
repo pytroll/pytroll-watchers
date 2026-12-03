@@ -799,6 +799,24 @@ def _archived_at(archiving_date):
     return {"id": f"item_archived_at_{archiving_date}", "properties": {"ra:archiving_date": archiving_date}}
 
 
+def test_acquisition_metadata_starts_at_the_earliest_time_even_when_rrd_swaps_them():
+    """Test that the start time is the earliest time, as RRD sometimes gives a start time after the end time."""
+    start_time = acquisition_metadata([_scene_with_swapped_times()])["start_time"]
+    assert start_time == datetime(2026, 12, 2, 16, 18, 28, 863212, tzinfo=timezone.utc)
+
+
+def test_acquisition_metadata_ends_at_the_latest_time_even_when_rrd_swaps_them():
+    """Test that the end time is the latest time, as RRD sometimes gives a start time after the end time."""
+    end_time = acquisition_metadata([_scene_with_swapped_times()])["end_time"]
+    assert end_time == datetime(2026, 12, 2, 16, 19, 45, 99451, tzinfo=timezone.utc)
+
+
+def _scene_with_swapped_times():
+    """Copy the recorded scene, with the start time after the end time, as RRD sometimes gives them."""
+    return _scene_with(_recorded_scene(), start_datetime="2026-12-02T16:19:45.099451Z",
+                       end_datetime="2026-12-02T16:18:28.863212Z")
+
+
 def _recorded_acquisition_metadata():
     """Get the metadata of the acquisition of the recorded scene."""
     return acquisition_metadata([_recorded_scene()])
