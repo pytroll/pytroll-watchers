@@ -364,7 +364,6 @@ class RRDPoller:
         request = create_search_dict(sensed_since, now, self._search_filter["collections"],
                                      self._search_filter["polygon"], self._search_filter["metadata"])
         order_id = place_order(self._requester, request, new, self._order_config)
-        self._archived_since = archived_until
         if order_id is not None:
             logger.info(f"Ordered {_number_of_items(new)} new item(s) as order {order_id}")
 

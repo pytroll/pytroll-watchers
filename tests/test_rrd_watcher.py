@@ -518,6 +518,17 @@ def test_polling_publishes_the_data_ordered_twice_once():
 
 
 @responses.activate
+def test_polling_orders_the_data_a_previous_search_missed():
+    """Test that data missed by a search, as RRD sometimes briefly finds nothing, is ordered at a later poll."""
+    _stub_rrd_search({"json": NOTHING_FOUND}, {"json": _found(_recorded_item_found())})
+    ordering = _stub_ordering()
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert ordering["add_to_cart"].calls
+
+
+@responses.activate
 def test_polling_again_does_not_order_the_same_data_twice():
     """Test that the data ordered at a poll is not ordered again at the next one."""
     _stub_rrd_with_the_recorded_scene_newly_archived()
