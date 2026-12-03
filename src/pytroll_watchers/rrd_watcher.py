@@ -208,6 +208,15 @@ def available_scenes(order):
     return [scene for scene in _scenes_of(order) if _status_of(scene) == "available"]
 
 
+def _report_failures(order, found_ids):
+    """Report the scenes found that failed, once their order is completed."""
+    if not is_completed(order):
+        return
+    for scene in _scenes_of(order):
+        if scene["item"]["id"] in found_ids and _status_of(scene) != "available":
+            logger.warning(f"Scene {scene['item']['id']} failed: {_status_of(scene)}")
+
+
 def _status_of(scene):
     """Get the status of the scene in its order."""
     return scene["ccme_order"]["order_status"]
@@ -321,55 +330,35 @@ class RRDPoller:
         self._order_config = order_config
         self._polling_interval = polling_interval
         self._archived_since = archived_since
-        self._pending_orders = []
         self._published_item_ids = set()
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
-        found_ids = set()
         try:
-            found_ids = self._order_new_data(now)
+            found = self._search(now)
+        except RRDError as err:
+            logger.error(f"Could not search for new data: {err}")
+            return
+        try:
+            self._order_new_data(found, now)
         except RRDError as err:
             logger.error(f"Could not order the new data: {err}")
-        yield from self._publish_pending_orders()
-        yield from self._publish_recent_orders(now, found_ids)
+        try:
+            recent_orders = self._requester.list_orders(since=now - SENSING_LOOKBACK)
+        except RRDError as err:
+            logger.error(f"Could not list the recent orders: {err}")
+            return
+        yield from self._publish_available(recent_orders, _item_ids(found))
 
-    def _publish_recent_orders(self, now, found_ids):
-        """Generate the available acquisitions found by the search in the recent orders of the account."""
-        for order in self._requester.list_orders(since=now - SENSING_LOOKBACK):
-            scenes = [scene for scene in available_scenes(order) if scene["item"]["id"] in found_ids]
-            for acquisition in group_by_acquisition(self._unpublished(scenes)):
-                yield from self._publish(acquisition, order)
+    def _search(self, now):
+        """Search the data sensed recently."""
+        logger.info(f"Looking for data archived between {self._archived_since} and {now - self._polling_interval}")
+        return search_collections(self._requester, self._search_filter, now - SENSING_LOOKBACK, now)
 
-    def _publish_pending_orders(self):
-        """Generate the available acquisitions of the pending orders, and forget the orders once completed."""
-        for order_id in list(self._pending_orders):
-            try:
-                order = self._requester.get_order(order_id)
-            except RRDError as err:
-                logger.error(f"Could not check order {order_id}: {err}")
-                continue
-            yield from self._available_acquisitions(order)
-            if self._is_done_with(order):
-                self._forget_completed_order(order_id, order)
-
-    def _is_done_with(self, order):
-        """Tell if the order is completed, and all its available scenes published."""
-        return is_completed(order) and not self._unpublished(available_scenes(order))
-
-    def _forget_completed_order(self, order_id, order):
-        """Stop checking the completed order, and report the scenes of it that failed."""
-        self._pending_orders.remove(order_id)
-        for scene in _scenes_of(order):
-            if _status_of(scene) != "available":
-                logger.warning(f"Scene {scene['item']['id']} failed: {_status_of(scene)}")
-
-    def _order_new_data(self, now):
-        """Order the data archived since the last poll, and add the order to the pending ones."""
+    def _order_new_data(self, found, now):
+        """Order the data found that was archived since the last poll, and that is not ordered yet."""
         sensed_since = now - SENSING_LOOKBACK
         archived_until = now - self._polling_interval
-        logger.info(f"Looking for data archived between {self._archived_since} and {archived_until}")
-        found = search_collections(self._requester, self._search_filter, sensed_since, now)
         new = archived_between(found, self._archived_since, archived_until)
         new = _not_in(new, _ordered_item_ids(self._requester.list_orders(since=sensed_since)))
         request = create_search_dict(sensed_since, now, self._search_filter["collections"],
@@ -378,13 +367,14 @@ class RRDPoller:
         self._archived_since = archived_until
         if order_id is not None:
             logger.info(f"Ordered {_number_of_items(new)} new item(s) as order {order_id}")
-            self._pending_orders.append(order_id)
-        return _item_ids(found)
 
-    def _available_acquisitions(self, order):
-        """Generate the paths and metadata of the available acquisitions of the order."""
-        for scenes in group_by_acquisition(self._unpublished(available_scenes(order))):
-            yield from self._publish(scenes, order)
+    def _publish_available(self, orders, found_ids):
+        """Generate the available acquisitions found by the search in the orders, and report the failed ones."""
+        for order in orders:
+            scenes = [scene for scene in available_scenes(order) if scene["item"]["id"] in found_ids]
+            for acquisition in group_by_acquisition(self._unpublished(scenes)):
+                yield from self._publish(acquisition, order)
+            _report_failures(order, found_ids)
 
     def _publish(self, scenes, order):
         """Generate the paths and metadata of the acquisition, and remember it as published when it was."""

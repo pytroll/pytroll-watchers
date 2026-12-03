@@ -537,12 +537,14 @@ def test_polling_publishes_the_data_of_an_order_when_it_becomes_available():
 
 
 @responses.activate
-def test_polling_publishes_the_pending_orders_even_when_new_data_cannot_be_ordered():
+def test_polling_publishes_the_ordered_data_even_when_new_data_cannot_be_ordered():
     """Test that a failure to order new data does not hold back the data already ordered."""
     _stub_rrd_with_the_recorded_scene_available_at_the_second_check()
     poller = _poller()
     list(poller.poll(WINDOW_END))
-    responses.upsert(responses.POST, BASE_URL + "/sor/mw/search", json=dict(NOTHING_FOUND, message="Service timeout"))
+    new_item = dict(_archived_at("2026-11-30T08:30:00.000Z"), id="new-item")
+    responses.upsert(responses.POST, BASE_URL + "/sor/mw/search", json=_found(_recorded_item_found(), new_item))
+    responses.upsert(responses.POST, BASE_URL + "/dred/mw/addtocart", json={"error": True, "message": "Cart error"})
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
     assert [metadata for _, metadata in published] == [_recorded_acquisition_metadata()]
 
@@ -556,11 +558,14 @@ def test_polling_logs_the_errors_reported_by_rrd(caplog):
 
 
 @responses.activate
-def test_polling_keeps_an_order_pending_when_it_cannot_be_checked():
-    """Test that an error checking an order is logged, and the order checked again at the next poll."""
-    _stub_rrd_with_the_recorded_scene_newly_archived()
-    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": True, "message": "Unreachable"})
-    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
+def test_polling_publishes_at_the_next_poll_when_the_orders_cannot_be_listed():
+    """Test that an error listing the orders is logged, and the orders listed again at the next poll."""
+    _stub_rrd_search({"json": _found(_recorded_item_found())})
+    _stub_ordering()
+    responses.get(ORDERS_URL + "&page=1", json={"error": True, "message": "Unreachable"})
+    _stub_next_orders_lists([_recorded_order()])
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
     poller = _poller()
     list(poller.poll(WINDOW_END))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
@@ -570,15 +575,16 @@ def test_polling_keeps_an_order_pending_when_it_cannot_be_checked():
 @responses.activate
 def test_polling_publishes_each_scene_of_an_order_once():
     """Test that the scenes of an order becoming available one after the other are published once each."""
-    _stub_rrd_with_the_recorded_scene_newly_archived()
     first_scene = _recorded_scene()
     second_scene = _scene_acquired(first_scene, "TSX-1", "2026-11-30T04:59:12.117Z")
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30438&index=0",
-                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    second_item_found = dict(_archived_at("2026-11-30T08:20:00.000Z"), id=second_scene["item"]["id"])
+    _stub_rrd_search({"json": _found(_recorded_item_found(), second_item_found)})
+    _stub_ordering()
     partly_available = _order_of(first_scene, _with_status(second_scene, "processing"), status="Processing")
-    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": False, "order": partly_available})
-    responses.get(BASE_URL + "/dred/mw/order/2999",
-                  json={"error": False, "order": _order_of(first_scene, second_scene, status="Completed")})
+    _stub_next_orders_lists([partly_available], [_order_of(first_scene, second_scene, status="Completed")])
+    for scene_id in (30437, 30438):
+        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0",
+                      json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
     poller = _poller()
     list(poller.poll(WINDOW_END))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
@@ -642,9 +648,9 @@ def test_polling_publishes_again_an_acquisition_that_could_not_be_published():
 @responses.activate
 def test_polling_warns_about_the_scenes_that_failed(caplog):
     """Test that the scenes of a completed order that did not become available are reported."""
-    _stub_rrd_with_the_recorded_scene_newly_archived()
-    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999",
-                     json={"error": False, "order": _recorded_order_with_scene_status("processing_failed")})
+    _stub_rrd_search({"json": _found(_recorded_item_found())})
+    _stub_ordering()
+    _stub_next_orders_lists([_recorded_order_with_scene_status("processing_failed")])
     list(_poller().poll(WINDOW_END))
     assert "07ca78a3-bb9b-4e58-86e9-c8cb4d005705 failed: processing_failed" in caplog.text
 
@@ -702,21 +708,38 @@ FS_CONFIG = dict(filter=dict(SEARCH_FILTER, collections=[1]), rrd_auth=AUTH, ord
 
 
 def _stub_rrd_with_the_recorded_scene_newly_archived():
-    """Make RRD find the recorded scene, archived in the window, and accept to order it, returning the order stubs."""
+    """Make RRD find the recorded scene archived in the window, order it, and list the order once placed.
+
+    The stubs of the steps of ordering are returned.
+    """
     _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID))})
     ordering = _stub_ordering()
-    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
+    _stub_next_orders_lists([_recorded_order()])
     responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
                   json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
     return ordering
 
 
 def _stub_rrd_with_the_recorded_scene_available_at_the_second_check():
-    """Make RRD find and order the recorded scene, still being processed at the first check of the order."""
-    _stub_rrd_with_the_recorded_scene_newly_archived()
+    """Make RRD find and order the recorded scene, listing its order as processing the first time it is checked."""
+    _stub_rrd_search({"json": _found(_recorded_item_found())})
+    _stub_ordering()
     processing_order = dict(_recorded_order_with_scene_status("processing"), order_status="Processing")
-    responses.upsert(responses.GET, BASE_URL + "/dred/mw/order/2999", json={"error": False, "order": processing_order})
-    responses.get(BASE_URL + "/dred/mw/order/2999", json=_recorded_order_answer())
+    _stub_next_orders_lists([processing_order], [_recorded_order()])
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+
+
+def _stub_next_orders_lists(*orders_lists):
+    """Make RRD list the given orders as the recent orders of the user, one list after the other at each request."""
+    for orders in orders_lists:
+        responses.get(ORDERS_URL + "&page=1",
+                      json={"error": False, "total_items": len(orders), "total_pages": 1, "items": list(orders)})
+
+
+def _recorded_item_found():
+    """Build the item of the recorded scene, as found by a search."""
+    return dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID)
 
 
 def _poller():
