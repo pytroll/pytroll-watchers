@@ -164,6 +164,7 @@ def test_cli_with_logging(tmp_path, patched_local_events):  # noqa
     handler_name = "console123"
     log_config = {
         "version": 1,
+        "disable_existing_loggers": False,
         "handlers": {
             handler_name: {
                 "class": "logging.StreamHandler",

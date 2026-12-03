@@ -31,6 +31,11 @@ DHuS watcher
 .. automodule:: pytroll_watchers.dhus_watcher
    :members:
 
+Copernicus RRD watcher
+----------------------
+.. automodule:: pytroll_watchers.rrd_watcher
+   :members:
+
 Adding a new backend
 --------------------
 The base concept of the pytroll watchers library is very simply the publishing of file events. In order to add a new backend, two things need to be done:

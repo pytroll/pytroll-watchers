@@ -1,10 +1,14 @@
 """Tests for the fetching capability."""
 
 import json
-from urllib.parse import quote
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, urlparse
 from zipfile import ZipFile
 
 import fsspec
+import pytest
+from upath import UPath
 
 from pytroll_watchers.fetch import fetch_file
 
@@ -154,3 +158,35 @@ def test_fetcher_with_complex_uri_and_fs_2(tmp_path):
     downloaded_filename = download_dir / filename
     assert downloaded_filename.exists()
     assert downloaded_filename == returned_filename
+
+
+def test_fetcher_uses_the_storage_options_of_a_upath(tmp_path, signature_checking_server):
+    """Test that the storage options of a UPath, like the request parameters of signed urls, are used."""
+    path = UPath(signature_checking_server + "/archive.tar.gz", params={"signature": "valid"})
+    assert fetch_file(path, tmp_path).read_bytes() == b"data"
+
+
+@pytest.fixture
+def signature_checking_server():
+    """Run a local http server serving data only to requests with a valid signature, like signed s3 urls."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _SignatureCheckingHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+class _SignatureCheckingHandler(BaseHTTPRequestHandler):
+    """Serve data only to requests with a valid signature."""
+
+    def do_GET(self):  # noqa: N802
+        """Answer a GET request."""
+        if parse_qs(urlparse(self.path).query).get("signature") != ["valid"]:
+            self.send_error(403)
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", "4")
+        self.end_headers()
+        self.wfile.write(b"data")
+
+    def log_message(self, *args):
+        """Keep the test output quiet."""

@@ -2,7 +2,10 @@
 
 import os
 import tarfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from shutil import make_archive
+from zipfile import ZipFile
 
 import pytest
 from posttroll.message import Message
@@ -256,3 +259,144 @@ def test_unpacking_tar_can_include_dir_in_uid(tmp_path):
 
     msg = Message.decode(messages[0])
     assert msg.data["dataset"][0]["uid"] == package + "/xfdumanifest.xml"
+
+
+def test_unpacking_several_archives_to_one_dataset(tmp_path):
+    """Test that the archives of a list of paths are unpacked to one dataset, eg one archive per polarization."""
+    message = _publish_polarizations_as_one_message(tmp_path, data_config=dict(unpack=dict(format="tar")))
+    assert _uids_in(message) == ["image_hh.tif", "image_hv.tif"]
+
+
+def test_publishing_several_files_as_one_dataset(tmp_path):
+    """Test that a list of paths is published as one dataset when there is nothing to unpack."""
+    message = _publish_polarizations_as_one_message(tmp_path, data_config=dict())
+    assert _uids_in(message) == ["scene_hh.tar.gz", "scene_hv.tar.gz"]
+
+
+def test_unpacking_a_fetched_archive(tmp_path):
+    """Test that an archive can be fetched, then unpacked."""
+    archive = UPath("file://" + str(_create_tar_gz(tmp_path, "hh")))
+    destination = tmp_path / "fetched"
+    destination.mkdir()
+    data_config = dict(fetch=dict(destination=str(destination)), unpack=dict(format="tar"))
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[archive, dict()]],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=data_config))
+    assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif"]
+
+
+def test_unpacking_archives_of_inferred_formats(tmp_path):
+    """Test that the format of the archives can be inferred from their names, as providers use different ones."""
+    zip_archive = tmp_path / "scene_hv.zip"
+    with ZipFile(zip_archive, "w") as archive:
+        archive.writestr("image_hv.tif", b"data")
+    paths = [UPath("file://" + str(_create_tar_gz(tmp_path, "hh"))), UPath("file://" + str(zip_archive))]
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[paths, dict()]],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(unpack=dict(format="infer"))))
+    assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif", "image_hv.tif"]
+
+
+def test_fetching_the_files_of_a_message_at_once(tmp_path, server_expecting_simultaneous_requests):
+    """Test that the files of a message are fetched simultaneously, as signed links can expire quickly."""
+    server = server_expecting_simultaneous_requests
+    paths = [UPath(f"{server}/scene_{polarization}.tif") for polarization in ("hh", "hv")]
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[paths, dict()]],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(fetch=dict(destination=str(tmp_path)))))
+    assert _uids_in(Message.decode(messages[0])) == ["scene_hh.tif", "scene_hv.tif"]
+
+
+@pytest.fixture
+def server_expecting_simultaneous_requests():
+    """Run a local http server answering two requests only when both arrived, like links expiring after a while."""
+    barrier = threading.Barrier(2, timeout=2)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                self.send_error(503)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", "4")
+            self.end_headers()
+            self.wfile.write(b"data")
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+def test_failures_to_publish_are_handed_to_the_generator(tmp_path):
+    """Test that a failure to publish a file is given to the generator, eg so that it can retry later."""
+    existing_file = tmp_path / "existing.tif"
+    existing_file.write_bytes(b"data")
+    destination = tmp_path / "fetched"
+    destination.mkdir()
+
+    def generator_handling_failures():
+        try:
+            yield UPath("file://" + str(tmp_path / "missing.tif")), dict()
+        except FileNotFoundError:
+            yield UPath("file://" + str(existing_file)), dict()
+
+    message_settings = dict(subject="/segment/sar/", atype="file", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator(generator_handling_failures(),
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(fetch=dict(destination=str(destination)))))
+    assert [Message.decode(message).data["uid"] for message in messages] == ["existing.tif"]
+
+
+def test_failures_to_publish_items_of_a_list_are_raised(tmp_path):
+    """Test that a failure to publish an item is raised when the items do not come from a generator."""
+    message_settings = dict(subject="/segment/sar/", atype="file", data=dict(sensor="sar"))
+    with patched_publisher(), pytest.raises(FileNotFoundError):
+        file_publisher_from_generator([(UPath("file://" + str(tmp_path / "missing.tif")), dict())],
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
+                                           message_config=message_settings,
+                                           data_config=dict(fetch=dict(destination=str(tmp_path)))))
+
+
+def _publish_polarizations_as_one_message(directory, data_config):
+    """Publish the archives of two polarizations as one message, and return it."""
+    paths = [UPath("file://" + str(_create_tar_gz(directory, polarization))) for polarization in ("hh", "hv")]
+    publisher_settings = dict(nameservers=False, port=1979)
+    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([[paths, dict()]],
+                                      dict(publisher_config=publisher_settings,
+                                           message_config=message_settings,
+                                           data_config=data_config))
+    return Message.decode(messages[0])
+
+
+def _uids_in(message):
+    """Get the uids of the files of the dataset in the message."""
+    return [file_location["uid"] for file_location in message.data["dataset"]]
+
+
+def _create_tar_gz(directory, polarization):
+    """Create a gzipped tar archive containing an image of the polarization."""
+    image = directory / f"image_{polarization}.tif"
+    image.write_bytes(b"data")
+    archive = directory / f"scene_{polarization}.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(image, arcname=image.name)
+    return archive

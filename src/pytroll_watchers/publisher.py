@@ -3,6 +3,7 @@
 import datetime
 import logging
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, suppress
 from copy import deepcopy
 from typing import Any
@@ -30,7 +31,8 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
 
     Args:
         generator: the generator to use for producing files. The generator must yield tuples of
-            (filename, file_metadata).
+            (filename, file_metadata). The filename can also be a list of filenames, eg of archives to unpack, to
+            publish their files together as one dataset.
         config: the configuration containing the parameters to use for publishing data. It should contain the following
                 sections:
                   - publisher_config: The configuration dictionary to pass to the posttroll publishing functions.
@@ -41,7 +43,7 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
                       (adjusted) uri further. The parameter `destination` should be provided as the directory to put
                       the downloaded files in.
                       The `unpack` section that contains the packing `format` for the archive (eg "zip"), or
-                      "directory". The contents of the archive or directory will be published as a "dataset".
+                      "directory", or "infer" to choose between "zip" and "tar" from the name of each archive. The contents of the archive or directory will be published as a "dataset".
                       It is also possible to set the boolean "include_dir_in_uid" to true so that the full relative
                       path of the file is provided as uid instead of just its basename (False by default). This is
                       needed for packages whose members have generic names (eg SAFE/SEN3, where every package
@@ -67,10 +69,33 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
 
 
     with closing(publisher):
-        for file_item, file_metadata in generator:
-            msg = _create_message(file_item, file_metadata, config)
+        for msg in _messages(generator, config):
             logger.info(f"Sending {str(msg)}")
             publisher.send(str(msg))
+
+
+def _messages(generator, config):
+    """Generate the messages of the items of the generator, handing the failures to create them back to it."""
+    items = iter(generator)
+    item = next(items, None)
+    while item is not None:
+        try:
+            message = _create_message(*item, config)
+        except Exception as err:
+            item = _next_after_failure(items, err)
+            continue
+        yield message
+        item = next(items, None)
+
+
+def _next_after_failure(items, failure):
+    """Hand the failure to the items if they come from a generator, and get the next item, or None if none is left."""
+    if not hasattr(items, "throw"):
+        raise failure
+    try:
+        return items.throw(failure)
+    except StopIteration:
+        return None
 
 
 def _create_message(file_item, file_metadata, config):
@@ -92,7 +117,10 @@ def _create_message(file_item, file_metadata, config):
     message_parameters.update(message_config)
     message_parameters.setdefault("data", {})
 
-    file_location_info = prepare_data(file_item, data_config)
+    if isinstance(file_item, list):
+        file_location_info = _prepare_data_as_one_dataset(file_item, data_config)
+    else:
+        file_location_info = prepare_data(file_item, data_config)
     message_parameters["data"].update(file_location_info)
 
     aliases = message_parameters.pop("aliases", {})
@@ -104,6 +132,24 @@ def _create_message(file_item, file_metadata, config):
     return Message(**message_parameters)
 
 
+def _prepare_data_as_one_dataset(file_items, data_config):
+    """Prepare the data of the file items simultaneously, and gather the files they contain in one dataset.
+
+    The file items are prepared simultaneously, so that eg signed links expiring quickly can all be fetched in time.
+    """
+    def prepare_with_own_config(file_item):
+        return prepare_data(file_item, deepcopy(data_config))
+
+    with ThreadPoolExecutor(max_workers=len(file_items)) as executor:
+        prepared = list(executor.map(prepare_with_own_config, file_items))
+    return {"dataset": [file_location for data in prepared for file_location in _file_locations_in(data)]}
+
+
+def _file_locations_in(prepared_data):
+    """Get the locations of the files in the prepared data: the unpacked files, or else the file itself."""
+    return prepared_data.get("dataset", [prepared_data])
+
+
 def prepare_data(file_item, data_config):
     """Prepare the data for further processing."""
     fetch = data_config.pop("fetch", {})
@@ -112,6 +158,8 @@ def prepare_data(file_item, data_config):
 
     unpack_info = data_config.pop("unpack", {})
     unpack = unpack_info.get("format", None)
+    if unpack == "infer":
+        unpack = _archive_format(file_item)
 
     include_dir = unpack_info.get("include_dir_in_uid", False)
 
@@ -128,6 +176,11 @@ def prepare_data(file_item, data_config):
         file_location = _build_file_location(file_item)
         metadata.update(file_location)
     return metadata
+
+
+def _archive_format(file_item):
+    """Infer the format of the archive from its name: zip, or else tar (eg .tar, .tar.gz, .tgz)."""
+    return "zip" if str(file_item).endswith(".zip") else "tar"
 
 
 def _uid_within_dir(file_item, dirname, include_dir):
@@ -149,6 +202,7 @@ def _uid_within_archive(file_item, include_dir):
 
 def unpack_archive(path, unpack):
     """Unpack the path and yield the extracted filenames."""
+    path = UPath(path)
     fs = fsspec.get_filesystem_class(unpack)(path.path, target_options=path.storage_options)
     files = fs.find("/")
     for fi in files:

@@ -214,7 +214,7 @@ class CopernicusOAuth2Session():
         self.fetch_token()
         return self._oauth.get(url).json()
 
-    def post(self, url, payload):
+    def post(self, url, payload=None):
         """Post a payload."""
         self.fetch_token()
         return self._oauth.post(url, json=payload).json()
