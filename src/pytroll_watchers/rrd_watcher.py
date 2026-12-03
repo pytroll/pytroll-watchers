@@ -303,8 +303,8 @@ def _sensing_times(scenes):
 
 
 def _polarizations_of(scenes):
-    """Get the polarizations of all the scenes."""
-    return [polarization for scene in scenes for polarization in scene["item"]["properties"]["sar:polarizations"]]
+    """Get the polarizations of all the scenes, sorted."""
+    return sorted(polarization for scene in scenes for polarization in scene["item"]["properties"]["sar:polarizations"])
 
 
 def archived_between(found, since, until):
