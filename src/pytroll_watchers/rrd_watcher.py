@@ -208,13 +208,12 @@ def available_scenes(order):
     return [scene for scene in _scenes_of(order) if _status_of(scene) == "available"]
 
 
-def _report_failures(order, found_ids):
-    """Report the scenes found that failed, once their order is completed."""
+def _failed_scenes(order, found_ids):
+    """Get the scenes found that did not become available, once their order is completed."""
     if not is_completed(order):
-        return
-    for scene in _scenes_of(order):
-        if scene["item"]["id"] in found_ids and _status_of(scene) != "available":
-            logger.warning(f"Scene {scene['item']['id']} failed: {_status_of(scene)}")
+        return []
+    return [scene for scene in _scenes_of(order)
+            if scene["item"]["id"] in found_ids and _status_of(scene) != "available"]
 
 
 def _status_of(scene):
@@ -331,6 +330,7 @@ class RRDPoller:
         self._polling_interval = polling_interval
         self._archived_since = archived_since
         self._published_item_ids = set()
+        self._reported_failures = set()
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
@@ -374,7 +374,14 @@ class RRDPoller:
             scenes = [scene for scene in available_scenes(order) if scene["item"]["id"] in found_ids]
             for acquisition in group_by_acquisition(self._unpublished(scenes)):
                 yield from self._publish(acquisition, order)
-            _report_failures(order, found_ids)
+            self._report_failures(order, found_ids)
+
+    def _report_failures(self, order, found_ids):
+        """Report once the scenes found that failed."""
+        for scene in _failed_scenes(order, found_ids):
+            if scene["item"]["id"] not in self._reported_failures:
+                logger.warning(f"Scene {scene['item']['id']} failed: {_status_of(scene)}")
+                self._reported_failures.add(scene["item"]["id"])
 
     def _publish(self, scenes, order):
         """Generate the paths and metadata of the acquisition, and remember it as published when it was."""

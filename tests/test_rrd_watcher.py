@@ -655,6 +655,18 @@ def test_polling_warns_about_the_scenes_that_failed(caplog):
     assert "07ca78a3-bb9b-4e58-86e9-c8cb4d005705 failed: processing_failed" in caplog.text
 
 
+@responses.activate
+def test_polling_warns_about_a_failed_scene_once(caplog):
+    """Test that a failed scene is reported once, although its order stays among the recent ones."""
+    _stub_rrd_search({"json": _found(_recorded_item_found())})
+    _stub_ordering()
+    _stub_next_orders_lists([_recorded_order_with_scene_status("processing_failed")])
+    poller = _poller()
+    list(poller.poll(WINDOW_END))
+    list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert caplog.text.count("failed: processing_failed") == 1
+
+
 def _order_of(*scenes, status):
     """Build an order of the scenes, in the given status."""
     order = _recorded_order()
