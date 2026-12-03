@@ -537,6 +537,22 @@ def test_polling_does_not_publish_the_data_archived_before_the_watcher_looks_for
 
 
 @responses.activate
+def test_polling_publishes_an_archive_shared_by_the_polarizations_once():
+    """Test that an archive of several polarizations, listed by RRD as one item per polarization, is fetched once."""
+    hh_scene = _recorded_scene()
+    hv_scene = _scene_with(hh_scene, **{"sar:polarizations": ["HV"]})
+    hv_item_found = dict(_archived_at("2026-11-30T08:19:46.576Z"), id=hv_scene["item"]["id"])
+    _stub_rrd_search({"json": _found(_recorded_item_found(), hv_item_found)})
+    _stub_ordering()
+    _stub_next_orders_lists([_order_of(hh_scene, hv_scene, status="Completed")])
+    for scene_id, signature in ((30437, "hh_signature"), (30438, "hv_signature")):
+        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0",
+                      json=_link_to(f"{ARCHIVE_URL}?X-Amz-Signature={signature}"))
+    [(paths, _)] = list(_poller().poll(WINDOW_END))
+    assert [str(path) for path in paths] == [ARCHIVE_URL]
+
+
+@responses.activate
 def test_polling_again_does_not_order_the_same_data_twice():
     """Test that the data ordered at a poll is not ordered again at the next one."""
     _stub_rrd_with_the_recorded_scene_newly_archived()

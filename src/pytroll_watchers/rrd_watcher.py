@@ -246,6 +246,11 @@ def download_links(requester, scene):
             for file_index in range(_number_of_files(scene))]
 
 
+def _one_per_archive(paths):
+    """Keep one path per archive, as the scenes of the polarizations of an acquisition can share an archive."""
+    return list({str(path): path for path in paths}.values())
+
+
 def _number_of_files(scene):
     """Get the number of files delivered for the scene."""
     return len(scene["ccme_order"]["stac_ingestion_list"])
@@ -395,7 +400,7 @@ class RRDPoller:
     def _publish(self, scenes, order):
         """Generate the paths and metadata of the acquisition, and remember it as published when it was."""
         try:
-            paths = [path for scene in scenes for path in download_links(self._requester, scene)]
+            paths = _one_per_archive([path for scene in scenes for path in download_links(self._requester, scene)])
         except RRDError as err:
             logger.error(f"Could not get the download links of order {order['order_id']}: {err}")
             return
