@@ -197,7 +197,6 @@ def place_order(requester, request, found, order_config):
     collections_with_items = [collection for collection in found if collection["items"]]
     if not collections_with_items:
         return None
-    requester.empty_cart()
     requester.add_to_cart({"order_type": "archive", "request": request, "collections": collections_with_items})
     checkout = requester.checkout({"activation_number": order_config["activation_number"],
                                    "order_description": order_config["description"]})

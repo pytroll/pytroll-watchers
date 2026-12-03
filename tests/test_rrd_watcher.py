@@ -227,12 +227,11 @@ def test_place_order_leaves_out_the_collections_where_nothing_was_found():
 
 
 @responses.activate
-def test_place_order_empties_the_cart_before_adding_the_items_found():
-    """Test that the cart is emptied first, so that leftovers of earlier attempts are not ordered."""
+def test_place_order_does_not_empty_the_cart():
+    """Test that the cart is not emptied, as the items in it may have been added by another watcher."""
     ordering = _stub_ordering()
     _place_order()
-    requested_urls = [call.request.url for call in responses.calls]
-    assert requested_urls.index(ordering["empty_cart"].url) < requested_urls.index(ordering["add_to_cart"].url)
+    assert not ordering["empty_cart"].calls
 
 
 def test_place_order_raises_when_the_items_cannot_be_added_to_the_cart():
@@ -245,12 +244,6 @@ def test_place_order_raises_when_the_cart_cannot_be_checked_out():
     """Test that an error at checkout is raised."""
     with pytest.raises(RRDError, match="Invalid activation number"):
         _place_order_with_rrd_failing_at("/dred/mw/checkout", "Invalid activation number")
-
-
-def test_place_order_raises_when_the_cart_cannot_be_emptied():
-    """Test that an error emptying the cart is raised."""
-    with pytest.raises(RRDError, match="Cart is locked"):
-        _place_order_with_rrd_failing_at("/dred/mw/emptyCart", "Cart is locked")
 
 
 @responses.activate
