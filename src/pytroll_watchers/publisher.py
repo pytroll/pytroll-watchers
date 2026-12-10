@@ -41,7 +41,8 @@ def file_publisher_from_generator(generator: Iterable[tuple[UPath, dict[str, Any
                   - data_config: The information about the processing to do on the uris before sending.
                       The `fetch` section, if present, will trigger the fetching of the file locally before sendig the
                       (adjusted) uri further. The parameter `destination` should be provided as the directory to put
-                      the downloaded files in.
+                      the downloaded files in. The boolean `decompress` (False by default) makes gzipped files (.gz,
+                      .tgz) be decompressed while fetched, eg a .tar.gz is written as a .tar.
                       The `unpack` section that contains the packing `format` for the archive (eg "zip"), or
                       "directory", or "infer" to choose between "zip" and "tar" from the name of each archive. The contents of the archive or directory will be published as a "dataset".
                       It is also possible to set the boolean "include_dir_in_uid" to true so that the full relative
@@ -154,7 +155,7 @@ def prepare_data(file_item, data_config):
     """Prepare the data for further processing."""
     fetch = data_config.pop("fetch", {})
     if fetch:
-        file_item = fetch_file(file_item, fetch["destination"])
+        file_item = fetch_file(file_item, fetch["destination"], decompress=fetch.get("decompress", False))
 
     unpack_info = data_config.pop("unpack", {})
     unpack = unpack_info.get("format", None)

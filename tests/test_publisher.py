@@ -279,13 +279,17 @@ def test_unpacking_a_fetched_archive(tmp_path):
     destination = tmp_path / "fetched"
     destination.mkdir()
     data_config = dict(fetch=dict(destination=str(destination)), unpack=dict(format="tar"))
-    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
-    with patched_publisher() as messages:
-        file_publisher_from_generator([[archive, dict()]],
-                                      dict(publisher_config=dict(nameservers=False, port=1979),
-                                           message_config=message_settings,
-                                           data_config=data_config))
-    assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif"]
+    assert _uids_in(_published_message(archive, data_config)) == ["image_hh.tif"]
+
+
+def test_publishing_the_members_of_a_fetched_and_decompressed_archive(tmp_path):
+    """Test that a gzipped archive can be decompressed when fetched, and its members published from the tar."""
+    archive = UPath("file://" + str(_create_tar_gz(tmp_path, "hh")))
+    destination = tmp_path / "fetched"
+    destination.mkdir()
+    data_config = dict(fetch=dict(destination=str(destination), decompress=True), unpack=dict(format="infer"))
+    dataset = _published_message(archive, data_config).data["dataset"]
+    assert [file["uri"] for file in dataset] == [f"tar://image_hh.tif::file://{destination}/scene_hh.tar"]
 
 
 def test_unpacking_archives_of_inferred_formats(tmp_path):
@@ -294,13 +298,8 @@ def test_unpacking_archives_of_inferred_formats(tmp_path):
     with ZipFile(zip_archive, "w") as archive:
         archive.writestr("image_hv.tif", b"data")
     paths = [UPath("file://" + str(_create_tar_gz(tmp_path, "hh"))), UPath("file://" + str(zip_archive))]
-    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
-    with patched_publisher() as messages:
-        file_publisher_from_generator([[paths, dict()]],
-                                      dict(publisher_config=dict(nameservers=False, port=1979),
-                                           message_config=message_settings,
-                                           data_config=dict(unpack=dict(format="infer"))))
-    assert _uids_in(Message.decode(messages[0])) == ["image_hh.tif", "image_hv.tif"]
+    message = _published_message(paths, dict(unpack=dict(format="infer")))
+    assert _uids_in(message) == ["image_hh.tif", "image_hv.tif"]
 
 
 def test_fetching_the_files_of_a_message_at_once(tmp_path, server_expecting_simultaneous_requests):
@@ -377,11 +376,15 @@ def test_failures_to_publish_items_of_a_list_are_raised(tmp_path):
 def _publish_polarizations_as_one_message(directory, data_config):
     """Publish the archives of two polarizations as one message, and return it."""
     paths = [UPath("file://" + str(_create_tar_gz(directory, polarization))) for polarization in ("hh", "hv")]
-    publisher_settings = dict(nameservers=False, port=1979)
+    return _published_message(paths, data_config)
+
+
+def _published_message(paths, data_config):
+    """Publish the path or paths as one dataset message, and return it."""
     message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
     with patched_publisher() as messages:
         file_publisher_from_generator([[paths, dict()]],
-                                      dict(publisher_config=publisher_settings,
+                                      dict(publisher_config=dict(nameservers=False, port=1979),
                                            message_config=message_settings,
                                            data_config=data_config))
     return Message.decode(messages[0])

@@ -26,6 +26,15 @@ It is also possible to fetch the file locally before continuing, with some infor
     fetch:
       destination: /data/received_files
 
+With `decompress: true` in the fetch section, gzipped files (.gz, .tgz) are decompressed while being fetched, and
+written without the compression suffix (eg x.tar.gz becomes x.tar, x.gz becomes x). Other files are fetched unchanged.
+This makes eg the members of a fetched tar archive faster to read in place::
+
+  data_config:
+    fetch:
+      destination: /data/received_files
+      decompress: true
+
 
 Unpacking of the file into it's component and subsequent publishing is achieved by passing the archive format
 in the data config part, for example::
