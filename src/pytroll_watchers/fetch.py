@@ -13,9 +13,11 @@ from upath import UPath
 logger = logging.getLogger(__name__)
 
 IN_ONE_STREAM = 0
+FORMATS_BY_SUFFIX = {".gz": "gz", ".tgz": "gz", ".bz2": "bz2"}
+FSSPEC_COMPRESSIONS = {"gz": "gzip", "bz2": "bz2"}
 
 
-def fetch_file(file_to_fetch, download_dir, filesystem=None, decompress=False):
+def fetch_file(file_to_fetch, download_dir, filesystem=None, decompress=()):
     """Fetch a file.
 
     Args:
@@ -23,10 +25,15 @@ def fetch_file(file_to_fetch, download_dir, filesystem=None, decompress=False):
             then used.
         download_dir: The directory to download the file to.
         filesystem: The file system to use if provided. Should be a dictionary that will be fed to fsspec.
-        decompress: Whether to decompress a gzipped file while fetching it.
+        decompress: The compression formats to decompress while fetching, eg ["gz", "bz2"]: a file compressed in one of
+            them is written decompressed, without its compression suffix (x.tar.gz and x.tgz give x.tar).
 
     Returns:
         The Path to the downloaded file.
+
+    Raises:
+        NotImplementedError: if a compression format to decompress is not supported, eg zip, as zip archives do not
+            have a compression layer that can be removed while fetching.
 
     Example:
 
@@ -35,6 +42,7 @@ def fetch_file(file_to_fetch, download_dir, filesystem=None, decompress=False):
 
 
     """  # noqa
+    _check_can_decompress(decompress)
     download_dir = Path(download_dir)
 
     if filesystem:
@@ -45,6 +53,14 @@ def fetch_file(file_to_fetch, download_dir, filesystem=None, decompress=False):
         downloaded_file = _fetch_from_uri(file_to_fetch, download_dir, decompress)
     logger.info(f"Fetched {str(downloaded_file)}")
     return downloaded_file
+
+
+def _check_can_decompress(compression_formats):
+    """Check that the compression formats can be decompressed while fetching."""
+    unsupported = set(compression_formats) - set(FSSPEC_COMPRESSIONS)
+    if unsupported:
+        raise NotImplementedError(f"Cannot decompress {sorted(unsupported)} while fetching, "
+                                  f"only {sorted(FSSPEC_COMPRESSIONS)}")
 
 
 def _fetch_from_uri(file_to_fetch, download_dir, decompress):
@@ -63,21 +79,23 @@ def _fetch_from_json_filesystem(path_to_fetch, download_dir, fs, decompress):
 def _fetch_from_filesystem(path_to_fetch, download_dir, fs, decompress):
     """Fetch a file from a path and a filesystem."""
     basename = unquote(os.path.basename(path_to_fetch))
-    if decompress and _is_gzipped(basename):
-        return _decompress_while_fetching(path_to_fetch, download_dir / _decompressed_name(basename), fs)
+    compression_format = _compression_format_of(basename)
+    if compression_format in decompress:
+        return _decompress_while_fetching(path_to_fetch, download_dir / _decompressed_name(basename), fs,
+                                          compression_format)
     return _fetch_file(path_to_fetch, download_dir / basename, fs)
 
 
-def _is_gzipped(name):
-    """Tell from its name whether a file is gzipped."""
-    return name.endswith((".gz", ".tgz"))
+def _compression_format_of(name):
+    """Get the compression format of a file from its name, or None."""
+    return next((file_format for suffix, file_format in FORMATS_BY_SUFFIX.items() if name.endswith(suffix)), None)
 
 
 def _decompressed_name(name):
-    """Get the name of a file once decompressed: x.tar.gz and x.tgz give x.tar."""
+    """Get the name of a file once decompressed: x.tar.gz and x.tgz give x.tar, x.bz2 gives x."""
     if name.endswith(".tgz"):
         return name.removesuffix(".tgz") + ".tar"
-    return name.removesuffix(".gz")
+    return os.path.splitext(name)[0]
 
 
 def _fetch_file(remote_path, local_path, fs):
@@ -86,12 +104,12 @@ def _fetch_file(remote_path, local_path, fs):
     return local_path
 
 
-def _decompress_while_fetching(remote_path, local_path, fs):
-    """Fetch the gzipped remote path to the local path, decompressing it on the way.
+def _decompress_while_fetching(remote_path, local_path, fs, compression_format):
+    """Fetch the compressed remote path to the local path, decompressing it on the way.
 
     The remote file is read in one stream, as eg signed links could expire before a request for its next block.
     """
-    with (fs.open(remote_path, compression="gzip", block_size=IN_ONE_STREAM) as remote,
+    with (fs.open(remote_path, compression=FSSPEC_COMPRESSIONS[compression_format], block_size=IN_ONE_STREAM) as remote,
           open(local_path, "wb") as local):
         shutil.copyfileobj(remote, local)
     return local_path

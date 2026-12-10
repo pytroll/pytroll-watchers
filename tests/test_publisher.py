@@ -287,7 +287,7 @@ def test_publishing_the_members_of_a_fetched_and_decompressed_archive(tmp_path):
     archive = UPath("file://" + str(_create_tar_gz(tmp_path, "hh")))
     destination = tmp_path / "fetched"
     destination.mkdir()
-    data_config = dict(fetch=dict(destination=str(destination), decompress=True), unpack=dict(format="infer"))
+    data_config = dict(fetch=dict(destination=str(destination), decompress=["gz"]), unpack=dict(format="infer"))
     dataset = _published_message(archive, data_config).data["dataset"]
     assert [file["uri"] for file in dataset] == [f"tar://image_hh.tif::file://{destination}/scene_hh.tar"]
 

@@ -26,14 +26,16 @@ It is also possible to fetch the file locally before continuing, with some infor
     fetch:
       destination: /data/received_files
 
-With `decompress: true` in the fetch section, gzipped files (.gz, .tgz) are decompressed while being fetched, and
-written without the compression suffix (eg x.tar.gz becomes x.tar, x.gz becomes x). Other files are fetched unchanged.
-This makes eg the members of a fetched tar archive faster to read in place::
+With `decompress` in the fetch section, files compressed in one of the listed formats ("gz" for .gz and .tgz files,
+"bz2" for .bz2 files) are decompressed while being fetched, and written without the compression suffix (eg x.tar.gz and
+x.tgz become x.tar, x.bz2 becomes x). Other files are fetched unchanged. This makes eg the members of a fetched tar
+archive faster to read in place. Zip archives have no compression layer that can be removed while fetching, so "zip",
+like any other format, is refused with an error::
 
   data_config:
     fetch:
       destination: /data/received_files
-      decompress: true
+      decompress: [gz, bz2]
 
 
 Unpacking of the file into it's component and subsequent publishing is achieved by passing the archive format
