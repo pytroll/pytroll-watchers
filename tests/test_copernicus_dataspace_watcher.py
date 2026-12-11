@@ -1,11 +1,12 @@
 """Tests for the copernicus datapace watcher."""
 import datetime
 
+import responses
 from freezegun import freeze_time
 from posttroll.message import Message
 from posttroll.testing import patched_publisher
 
-from pytroll_watchers.dataspace_watcher import file_generator, file_publisher
+from pytroll_watchers.dataspace_watcher import CopernicusOAuth2Session, file_generator, file_publisher, token_url
 from pytroll_watchers.testing import load_oauth_responses
 
 
@@ -126,3 +127,17 @@ def test_publish_paths(caplog):
                                   "profile": "someprofile"}
     assert message.data["path"] == "eodata/Sentinel-3/OLCI/OL_1_EFR___/2024/04/15/S3B_OL_1_EFR____20240415T074029_20240415T074329_20240415T094236_0179_092_035_1620_PS2_O_NR_003.SEN3"  # noqa
     assert f"Starting watch on dataspace for '{filter_string}'" in caplog.text
+
+
+@responses.activate
+def test_a_token_about_to_expire_is_renewed_before_a_request():
+    """Test that a token expiring in a few seconds is renewed, as it could expire before reaching the server."""
+    responses.post(token_url, json={"access_token": "first", "token_type": "Bearer", "expires_in": 1800})
+    responses.post(token_url, json={"access_token": "second", "token_type": "Bearer", "expires_in": 1800})
+    responses.get("https://example.com/data", json={})
+    session = CopernicusOAuth2Session(dict(username="user1", password="pass1"))  # noqa: S106
+    with freeze_time("2026-12-11 10:12:07") as frozen_time:
+        session.get("https://example.com/data")
+        frozen_time.tick(datetime.timedelta(minutes=29, seconds=59))
+        session.get("https://example.com/data")
+    assert responses.calls[-1].request.headers["Authorization"] == "Bearer second"

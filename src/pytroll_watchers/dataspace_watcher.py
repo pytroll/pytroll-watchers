@@ -57,6 +57,7 @@ from pytroll_watchers.publisher import file_publisher_from_generator
 
 client_id = "cdse-public"
 token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"  # noqa
+TOKEN_EXPIRY_MARGIN = 60
 logger = logging.getLogger(__name__)
 
 
@@ -220,8 +221,8 @@ class CopernicusOAuth2Session():
         return self._oauth.post(url, json=payload).json()
 
     def has_valid_token(self):
-        """Do we have a valid token."""
-        return self._oauth.token and self._oauth.token["expires_at"] > time.time()
+        """Do we have a token valid long enough for a request to reach the server before it expires."""
+        return self._oauth.token and self._oauth.token["expires_at"] > time.time() + TOKEN_EXPIRY_MARGIN
 
     def fetch_token(self):
         """Fetch the token."""
