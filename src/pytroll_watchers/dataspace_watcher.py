@@ -49,6 +49,7 @@ from contextlib import suppress
 from functools import cache
 
 from oauthlib.oauth2 import LegacyApplicationClient
+from requests.exceptions import RequestException
 from requests_oauthlib import OAuth2Session
 from upath import UPath
 
@@ -110,13 +111,22 @@ def file_generator(filter_string,
     last_pub_date = datetime.datetime.now(datetime.timezone.utc) - start_from
 
     for next_check in run_every(polling_interval):
-        generator = generate_download_links_since(filter_string, dataspace_auth, last_pub_date, storage_options)
-        for s3path, metadata in generator:
+        for s3path, metadata in _published_since(last_pub_date, filter_string, dataspace_auth, storage_options):
             last_pub_date = _update_last_publication_date(last_pub_date, metadata)
             yield s3path, metadata
         logger.info("Finished polling.")
         if next_check > datetime.datetime.now(datetime.timezone.utc):
             logger.info(f"Next iteration at {next_check}")
+
+
+def _published_since(last_publication_date, filter_string, dataspace_auth, storage_options):
+    """Get the data published since `last_publication_date`, or none if the catalogue cannot be read."""
+    try:
+        return list(generate_download_links_since(filter_string, dataspace_auth, last_publication_date,
+                                                  storage_options))
+    except RequestException as err:
+        logger.error(f"Could not poll the dataspace: {err}")
+        return []
 
 
 def _update_last_publication_date(last_publication_date, metadata):

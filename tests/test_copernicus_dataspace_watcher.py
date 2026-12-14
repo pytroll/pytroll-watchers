@@ -141,3 +141,14 @@ def test_a_token_about_to_expire_is_renewed_before_a_request():
         frozen_time.tick(datetime.timedelta(minutes=29, seconds=59))
         session.get("https://example.com/data")
     assert responses.calls[-1].request.headers["Authorization"] == "Bearer second"
+
+
+@responses.activate
+@freeze_time(datetime.datetime.now(datetime.timezone.utc))
+def test_dataspace_watcher_logs_the_failures_to_poll_instead_of_stopping(caplog):
+    """Test that an answer of the catalogue that is not json, eg during an outage, is logged and polled again later."""
+    responses.post(token_url, json={"access_token": "token", "token_type": "Bearer", "expires_in": 1800})
+    responses.get("https://catalogue.dataspace.copernicus.eu/odata/v1/Products", body="", status=503)
+    auth = dict(username="user6", password="pass6")  # noqa: S106
+    list(file_generator("contains(Name,'OL_1_EFR')", datetime.timedelta(0), auth))
+    assert "Could not poll the dataspace" in caplog.text
