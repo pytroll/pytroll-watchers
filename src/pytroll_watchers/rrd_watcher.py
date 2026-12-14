@@ -3,9 +3,9 @@
 The RRD rolling archive holds the data of the Copernicus Contributing Missions already ordered by RRD users. The watcher
 polls it for new data, orders it, and publishes it when available. At each poll:
 
-- the configured collections are searched for data sensed in the last 48 hours,
-- the data found that is not in any order of the account placed in the last 48 hours is ordered (data archived during
-  the last polling interval waits for the next poll, to order the polarizations of an acquisition together),
+- the configured collections are searched for data sensed in the last 48 hours, or since `start_from` if further back,
+- the data found that is not in any order of the account placed in that time is ordered (data archived during the last
+  polling interval waits for the next poll, to order the polarizations of an acquisition together),
 - the available data of the recent orders of the account, matching the search and archived since `start_from` before
   the watcher started, is published once, with all the polarizations of an acquisition in one message.
 
@@ -80,7 +80,7 @@ from pytroll_watchers.publisher import file_publisher_from_generator
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
-SENSING_LOOKBACK = timedelta(hours=48)
+MINIMUM_LOOKBACK = timedelta(hours=48)
 
 
 class RRDError(Exception):
@@ -345,13 +345,18 @@ def _archiving_time(item):
 class RRDPoller:
     """Poll RRD for new data, order it, and generate it when it is available."""
 
-    def __init__(self, search_filter, rrd_auth, order_config, polling_interval, archived_since):
-        """Set up the poller, to handle the data archived after `archived_since`."""
+    def __init__(self, search_filter, rrd_auth, order_config, polling_interval, archived_since,
+                 lookback=MINIMUM_LOOKBACK):
+        """Set up the poller, to handle the data archived after `archived_since`.
+
+        The data sensed, and the orders placed, within the `lookback` time before each poll are looked at.
+        """
         self._requester = RRDRequests(rrd_auth)
         self._search_filter = search_filter
         self._order_config = order_config
         self._polling_interval = polling_interval
         self._archived_since = archived_since
+        self._lookback = lookback
         self._published_item_ids = set()
         self._reported_failures = set()
 
@@ -367,7 +372,7 @@ class RRDPoller:
         except RRDError as err:
             logger.error(f"Could not order the new data: {err}")
         try:
-            recent_orders = self._requester.list_orders(since=now - SENSING_LOOKBACK)
+            recent_orders = self._requester.list_orders(since=now - self._lookback)
         except RRDError as err:
             logger.error(f"Could not list the recent orders: {err}")
             return
@@ -377,11 +382,11 @@ class RRDPoller:
     def _search(self, now):
         """Search the data sensed recently."""
         logger.info(f"Looking for data archived between {self._archived_since} and {now - self._polling_interval}")
-        return search_collections(self._requester, self._search_filter, now - SENSING_LOOKBACK, now)
+        return search_collections(self._requester, self._search_filter, now - self._lookback, now)
 
     def _order_new_data(self, found, now):
         """Order the data found that is not ordered yet, leaving the data archived since the last poll for the next."""
-        sensed_since = now - SENSING_LOOKBACK
+        sensed_since = now - self._lookback
         archived_until = now - self._polling_interval
         new = archived_between(found, self._archived_since, archived_until)
         new = _not_in(new, _ordered_item_ids(self._requester.list_orders(since=sensed_since)))
@@ -431,8 +436,9 @@ class RRDPoller:
 def file_generator(filter, rrd_auth, order, polling_interval, start_from):  # noqa: A002
     """Generate the paths and metadata of the new data of RRD, polling it regularly."""
     polling_interval = timedelta(**polling_interval)
+    start_from = timedelta(**start_from)
     poller = RRDPoller(filter, rrd_auth, order, polling_interval,
-                       datetime.now(timezone.utc) - timedelta(**start_from))
+                       datetime.now(timezone.utc) - start_from, max(MINIMUM_LOOKBACK, start_from))
     for _ in run_every(polling_interval):
         yield from poller.poll(datetime.now(timezone.utc))
 

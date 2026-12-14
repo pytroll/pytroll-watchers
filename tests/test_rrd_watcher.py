@@ -43,6 +43,7 @@ SEARCH_FILTER = {"polygon": [[9.0, 60.0], [16.0, 60.0], [16.0, 63.0], [9.0, 60.0
                  "metadata": {"metadata_source": ["ROLLING_ARCHIVE"]}}
 WINDOW_START = datetime(2026, 11, 30, 8, tzinfo=timezone.utc)
 WINDOW_END = datetime(2026, 11, 30, 9, tzinfo=timezone.utc)
+SIXTY_HOURS_AFTER_THE_RECORDED_ORDER = datetime(2026, 12, 5, 0, 39, 49, tzinfo=timezone.utc)
 RECORDED_ITEM_ID = "07ca78a3-bb9b-4e58-86e9-c8cb4d005705"
 ORDERS_URL = BASE_URL + "/dred/mw/orders?type=archive&sort_by=order_date&sort_order=DESC&limit=20"
 ORDER_CONFIG = {"activation_number": "1337", "description": "pytroll"}
@@ -599,8 +600,7 @@ def test_polling_publishes_at_the_next_poll_when_the_orders_cannot_be_listed():
     _stub_ordering()
     responses.get(ORDERS_URL + "&page=1", json={"error": True, "message": "Unreachable"})
     _stub_next_orders_lists([_recorded_order()])
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
-                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_download_link_of_the_recorded_scene()
     poller = _poller()
     list(poller.poll(WINDOW_END))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
@@ -632,8 +632,7 @@ def test_polling_publishes_a_scene_later_when_its_links_cannot_be_got():
     _stub_rrd_with_the_recorded_scene_newly_archived()
     responses.upsert(responses.GET, BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
                      json={"error": True, "message": "Unreachable"})
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
-                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_download_link_of_the_recorded_scene()
     poller = _poller()
     list(poller.poll(WINDOW_END))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
@@ -710,6 +709,34 @@ def _order_of(*scenes, status):
 
 
 @responses.activate
+@freeze_time(SIXTY_HOURS_AFTER_THE_RECORDED_ORDER)
+def test_file_generator_publishes_the_data_ordered_as_far_back_as_it_starts_from():
+    """Test that the data of an order placed 60 hours ago is published when starting from 96 hours back."""
+    _stub_rrd_with_the_recorded_scene_ordered_60_hours_ago()
+    generator = file_generator(**dict(FS_CONFIG, start_from=dict(hours=96)))
+    assert [metadata for _, metadata in generator] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+@freeze_time(SIXTY_HOURS_AFTER_THE_RECORDED_ORDER)
+def test_file_generator_does_not_order_again_the_data_ordered_as_far_back_as_it_starts_from():
+    """Test that the data of an order placed 60 hours ago is not ordered again when starting from 96 hours back."""
+    ordering = _stub_rrd_with_the_recorded_scene_ordered_60_hours_ago()
+    list(file_generator(**dict(FS_CONFIG, start_from=dict(hours=96))))
+    assert not ordering["add_to_cart"].calls
+
+
+@responses.activate
+@freeze_time(SIXTY_HOURS_AFTER_THE_RECORDED_ORDER)
+def test_file_generator_searches_the_data_sensed_as_far_back_as_it_starts_from():
+    """Test that the data sensed up to 96 hours ago is searched for when starting from 96 hours back."""
+    _stub_rrd_with_the_recorded_scene_ordered_60_hours_ago()
+    list(file_generator(**dict(FS_CONFIG, start_from=dict(hours=96))))
+    [search] = [call.request for call in responses.calls if call.request.url.endswith("/sor/mw/search")]
+    assert json.loads(search.body)["datetime"].startswith("2026-12-01T00:39:49")
+
+
+@responses.activate
 @freeze_time(WINDOW_END)
 def test_file_generator_publishes_the_new_data():
     """Test that the file generator polls RRD with the configuration, and publishes the new data."""
@@ -762,8 +789,7 @@ def _stub_rrd_with_the_recorded_scene_newly_archived():
     _stub_rrd_search({"json": _found(dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID))})
     ordering = _stub_ordering()
     _stub_next_orders_lists([_recorded_order()])
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
-                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_download_link_of_the_recorded_scene()
     return ordering
 
 
@@ -773,8 +799,7 @@ def _stub_rrd_with_the_recorded_scene_available_at_the_second_check():
     _stub_ordering()
     processing_order = dict(_recorded_order_with_scene_status("processing"), order_status="Processing")
     _stub_next_orders_lists([processing_order], [_recorded_order()])
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
-                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_download_link_of_the_recorded_scene()
 
 
 def _stub_next_orders_lists(*orders_lists):
@@ -782,6 +807,21 @@ def _stub_next_orders_lists(*orders_lists):
     for orders in orders_lists:
         responses.get(ORDERS_URL + "&page=1",
                       json={"error": False, "total_items": len(orders), "total_pages": 1, "items": list(orders)})
+
+
+def _stub_rrd_with_the_recorded_scene_ordered_60_hours_ago():
+    """Make RRD find the recorded scene, archived before it was ordered 60 hours ago, and return the ordering stubs."""
+    _stub_rrd_search({"json": _found(dict(_archived_at("2026-12-02T12:00:00.000Z"), id=RECORDED_ITEM_ID))})
+    ordering = _stub_ordering()
+    _stub_recent_orders(_recorded_order())
+    _stub_download_link_of_the_recorded_scene()
+    return ordering
+
+
+def _stub_download_link_of_the_recorded_scene():
+    """Make RRD give the download link of the recorded scene."""
+    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
 
 
 def _recorded_item_found():
