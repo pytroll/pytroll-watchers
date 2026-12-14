@@ -67,10 +67,11 @@ Example of configuration file to retrieve wide swath SAR data for ice charting:
 """
 import itertools
 import logging
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
-from requests.exceptions import JSONDecodeError
+from requests.exceptions import RequestException
 from upath import UPath
 
 from pytroll_watchers.common import run_every
@@ -81,10 +82,11 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://gateway-rrd.rapidresponse.copernicus.eu/api"
 MINIMUM_LOOKBACK = timedelta(hours=48)
+REQUEST_TIMEOUT_SECONDS = 120
 
 
 class RRDError(Exception):
-    """An error reported by RRD."""
+    """An error reported by RRD, or a failure to get an answer from it."""
 
 
 class RRDRequests:
@@ -95,11 +97,13 @@ class RRDRequests:
 
     def _post(self, endpoint, payload=None):
         """Post the payload to the endpoint, and raise the error RRD reports if any."""
-        return _checked(self._oauth.post(BASE_URL + endpoint, payload))
+        with _failures_as_rrd_errors():
+            return _checked(self._oauth.post(BASE_URL + endpoint, payload, timeout=REQUEST_TIMEOUT_SECONDS))
 
     def _get(self, endpoint):
         """Get from the endpoint, and raise the error RRD reports if any."""
-        return _checked(self._oauth.get(BASE_URL + endpoint))
+        with _failures_as_rrd_errors():
+            return _checked(self._oauth.get(BASE_URL + endpoint, timeout=REQUEST_TIMEOUT_SECONDS))
 
     def get_profile(self):
         """Get the profile."""
@@ -107,10 +111,7 @@ class RRDRequests:
 
     def search(self, payload):
         """Search the catalogue with the given payload."""
-        try:
-            return self._post("/sor/mw/search", payload)
-        except JSONDecodeError as err:
-            raise RRDError from err
+        return self._post("/sor/mw/search", payload)
 
     def get_cart(self):
         """Get the cart."""
@@ -154,6 +155,15 @@ def _placed_since(orders, since):
 def _is_last_page_to_read(answer, page, recent_orders):
     """Tell if no more pages of orders need to be read: the last page is reached, or orders older than asked."""
     return page >= answer["total_pages"] or len(recent_orders) < len(answer["items"])
+
+
+@contextmanager
+def _failures_as_rrd_errors():
+    """Raise the failures of the requests to RRD, like network errors or answers that are not json, as RRD errors."""
+    try:
+        yield
+    except RequestException as err:
+        raise RRDError(str(err)) from err
 
 
 def _checked(result):

@@ -10,6 +10,7 @@ import responses
 from freezegun import freeze_time
 from posttroll.message import Message
 from posttroll.testing import patched_publisher
+from requests import exceptions as requests_errors
 
 from pytroll_watchers.dataspace_watcher import get_oauth, token_url
 from pytroll_watchers.main_interface import get_publisher_for_backend
@@ -187,6 +188,20 @@ def test_search_raises_when_the_gateway_refuses_the_request():
         _search_answered_with(body="", status=401, content_type="text/plain")
 
 
+def test_search_raises_when_rrd_cannot_be_reached():
+    """Test that a network failure, like a connection timing out, is raised as an error of RRD."""
+    with pytest.raises(RRDError):
+        _search_answered_with(body=requests_errors.ConnectTimeout("Connection to the gateway timed out"))
+
+
+@responses.activate
+def test_search_gives_up_on_rrd_after_a_while():
+    """Test that the search is sent with a timeout, so that a connection that stopped answering is given up on."""
+    _stub_rrd_search({"json": NOTHING_FOUND})
+    _requester().search({})
+    assert _the_last_request_has_a_timeout()
+
+
 def test_search_collections_searches_each_collection_separately():
     """Test that each collection is searched on its own, so that the items found keep their collection id."""
     found = _search_collections_answered_with([1, 13], _found({"id": "scene_1"}), _found({"id": "scene_13"}))
@@ -293,6 +308,24 @@ def test_list_orders_gives_the_recent_orders():
     responses.get(ORDERS_URL + "&page=1",
                   json={"error": False, "total_items": 1, "total_pages": 1, "items": [_recorded_order()]})
     assert _requester().list_orders(since=datetime(2026, 12, 1, tzinfo=timezone.utc)) == [_recorded_order()]
+
+
+@responses.activate
+def test_list_orders_raises_when_rrd_cannot_be_reached():
+    """Test that a network failure when listing the orders is raised as an error of RRD."""
+    _stub_token()
+    responses.get(ORDERS_URL + "&page=1", body=requests_errors.ConnectionError("Connection reset by peer"))
+    with pytest.raises(RRDError):
+        _requester().list_orders(since=datetime(2026, 12, 1, tzinfo=timezone.utc))
+
+
+@responses.activate
+def test_list_orders_gives_up_on_rrd_after_a_while():
+    """Test that the orders are listed with a timeout, so that a connection that stopped answering is given up on."""
+    _stub_token()
+    _stub_recent_orders()
+    _requester().list_orders(since=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    assert _the_last_request_has_a_timeout()
 
 
 @responses.activate
@@ -591,6 +624,14 @@ def test_polling_logs_the_errors_reported_by_rrd(caplog):
     _stub_rrd_search({"json": dict(NOTHING_FOUND, message="ROLLING ARCHIVE ERROR : Service timeout or unreachable")})
     list(_poller().poll(WINDOW_END))
     assert "Service timeout or unreachable" in caplog.text
+
+
+@responses.activate
+def test_polling_logs_the_network_failures(caplog):
+    """Test that a network failure while polling is logged with its cause, instead of stopping the watcher."""
+    _stub_rrd_search({"body": requests_errors.ConnectTimeout("Connection to the gateway timed out")})
+    list(_poller().poll(WINDOW_END))
+    assert "Connection to the gateway timed out" in caplog.text
 
 
 @responses.activate
@@ -968,6 +1009,11 @@ def _search_answered_with(**answer):
     """Search, with RRD giving the provided answer (arguments for `responses.post`)."""
     _stub_rrd_search(answer)
     return _requester().search({})
+
+
+def _the_last_request_has_a_timeout():
+    """Tell if the last request sent was given a timeout."""
+    return responses.calls[-1].request.req_kwargs["timeout"] is not None
 
 
 def _stub_rrd_search(*answers):

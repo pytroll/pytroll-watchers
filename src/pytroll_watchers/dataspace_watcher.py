@@ -210,15 +210,15 @@ class CopernicusOAuth2Session():
         self._oauth.register_compliance_hook("access_token_response", compliance_hook)
         self._token_user, self._token_pass = dataspace_credentials
 
-    def get(self, url):
+    def get(self, url, timeout=None):
         """Run a get request."""
         self.fetch_token()
-        return self._oauth.get(url).json()
+        return self._oauth.get(url, timeout=timeout).json()
 
-    def post(self, url, payload=None):
+    def post(self, url, payload=None, timeout=None):
         """Post a payload."""
         self.fetch_token()
-        return self._oauth.post(url, json=payload).json()
+        return self._oauth.post(url, json=payload, timeout=timeout).json()
 
     def has_valid_token(self):
         """Do we have a token valid long enough for a request to reach the server before it expires."""
