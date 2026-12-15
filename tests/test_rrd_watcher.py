@@ -658,9 +658,7 @@ def test_polling_publishes_each_scene_of_an_order_once():
     _stub_ordering()
     partly_available = _order_of(first_scene, _with_status(second_scene, "processing"), status="Processing")
     _stub_next_orders_lists([partly_available], [_order_of(first_scene, second_scene, status="Completed")])
-    for scene_id in (30437, 30438):
-        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0",
-                      json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_download_links_of_scenes(30437, 30438)
     poller = _poller()
     list(poller.poll(WINDOW_END))
     published = list(poller.poll(WINDOW_END + timedelta(minutes=5)))
@@ -742,6 +740,75 @@ def test_polling_warns_about_a_failed_scene_once(caplog):
     assert caplog.text.count("failed: processing_failed") == 1
 
 
+@responses.activate
+def test_polling_saves_the_archiving_time_of_the_acquisitions_it_publishes(tmp_path):
+    """Test that the archiving time of a published acquisition is saved, to resume from it after a restart."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    state_file = tmp_path / "last_archived"
+    list(_poller(state_file=state_file).poll(WINDOW_END))
+    assert state_file.read_text() == "2026-11-30T08:19:46.576000+00:00\n"
+
+
+@responses.activate
+def test_polling_does_not_save_an_archiving_time_earlier_than_the_saved_one(tmp_path):
+    """Test that the saved archiving time does not go back, when an acquisition archived earlier is published later."""
+    _stub_rrd_with_two_acquisitions_published(later_archived_first=True)
+    state_file = tmp_path / "last_archived"
+    list(_poller(state_file=state_file).poll(WINDOW_END))
+    assert state_file.read_text() == "2026-11-30T08:20:00+00:00\n"
+
+
+@responses.activate
+def test_polling_does_not_save_an_archiving_time_after_an_acquisition_that_could_not_be_published(tmp_path):
+    """Test that an acquisition that could not be published holds back the saved archiving time, not to be skipped."""
+    _stub_rrd_with_two_acquisitions_published(later_archived_first=False)
+    state_file = tmp_path / "last_archived"
+    _poll_failing_the_first_publication(_poller(state_file=state_file), WINDOW_END)
+    assert not state_file.exists()
+
+
+@responses.activate
+def test_polling_saves_the_archiving_time_again_once_the_held_back_acquisition_is_published(tmp_path):
+    """Test that the saved archiving time moves on once an acquisition that could not be published is."""
+    _stub_rrd_with_two_acquisitions_published(later_archived_first=False)
+    state_file = tmp_path / "last_archived"
+    poller = _poller(state_file=state_file)
+    _poll_failing_the_first_publication(poller, WINDOW_END)
+    list(poller.poll(WINDOW_END + timedelta(minutes=5)))
+    assert state_file.read_text() == "2026-11-30T08:20:00+00:00\n"
+
+
+@responses.activate
+def test_polling_does_not_save_an_archiving_time_after_an_acquisition_whose_links_cannot_be_got(tmp_path):
+    """Test that an acquisition whose download links cannot be got holds back the saved archiving time."""
+    _stub_rrd_with_two_acquisitions_published(later_archived_first=False)
+    responses.upsert(responses.GET, BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
+                     json={"error": True, "message": "Unreachable"})
+    state_file = tmp_path / "last_archived"
+    list(_poller(state_file=state_file).poll(WINDOW_END))
+    assert not state_file.exists()
+
+
+def _poll_failing_the_first_publication(poller, now):
+    """Poll, failing to publish the first acquisition generated, eg as the disk is full, and publishing the others."""
+    poll = poller.poll(now)
+    next(poll)
+    poll.throw(OSError("No space left on device"))
+    list(poll)
+
+
+def _stub_rrd_with_two_acquisitions_published(later_archived_first):
+    """Make RRD find two acquisitions archived at 08:19:46.576 and 08:20, available in an order listing them in turn."""
+    earlier_archived = _recorded_scene()
+    later_archived = _scene_acquired(earlier_archived, "TSX-1", "2026-11-30T04:59:12.117Z")
+    later_item_found = dict(_archived_at("2026-11-30T08:20:00.000Z"), id=later_archived["item"]["id"])
+    _stub_rrd_search({"json": _found(_recorded_item_found(), later_item_found)})
+    _stub_ordering()
+    scenes = [later_archived, earlier_archived] if later_archived_first else [earlier_archived, later_archived]
+    _stub_next_orders_lists([_order_of(*scenes, status="Completed")])
+    _stub_download_links_of_scenes(30437, 30438)
+
+
 def _order_of(*scenes, status):
     """Build an order of the scenes, in the given status."""
     order = _recorded_order()
@@ -784,6 +851,67 @@ def test_file_generator_publishes_the_new_data():
     _stub_rrd_with_the_recorded_scene_newly_archived()
     generator = file_generator(**FS_CONFIG)
     assert [metadata for _, metadata in generator] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_generator_resumes_from_the_archiving_time_saved(tmp_path):
+    """Test that the data archived up to the saved time, ie already published, is not published after a restart."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    state_file = tmp_path / "last_archived"
+    state_file.write_text("2026-11-30T08:19:46.576000+00:00\n")
+    assert list(file_generator(**dict(FS_CONFIG, state_file=state_file))) == []
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_generator_starts_from_the_configured_time_before_any_archiving_time_is_saved(tmp_path):
+    """Test that the data archived since `start_from` is published when no archiving time is saved yet."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    generator = file_generator(**dict(FS_CONFIG, state_file=tmp_path / "last_archived"))
+    assert [metadata for _, metadata in generator] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+@freeze_time(SIXTY_HOURS_AFTER_THE_RECORDED_ORDER)
+def test_file_generator_publishes_the_data_ordered_as_far_back_as_the_archiving_time_saved(tmp_path):
+    """Test that after a downtime longer than 48 hours, the data ordered since the saved time is published."""
+    _stub_rrd_with_the_recorded_scene_ordered_60_hours_ago()
+    state_file = tmp_path / "last_archived"
+    state_file.write_text("2026-11-30T08:00:00+00:00\n")
+    generator = file_generator(**dict(FS_CONFIG, state_file=state_file))
+    assert [metadata for _, metadata in generator] == [_recorded_acquisition_metadata()]
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_generator_saves_the_archiving_time_in_the_home_directory_given_with_a_tilde(tmp_path, monkeypatch):
+    """Test that a state file given from the home directory, eg in ~/.local/state as XDG recommends, is found."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    list(file_generator(**dict(FS_CONFIG, state_file="~/last_archived")))
+    assert (tmp_path / "last_archived").read_text() == "2026-11-30T08:19:46.576000+00:00\n"
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_generator_resumes_from_the_archiving_time_saved_in_the_home_directory(tmp_path, monkeypatch):
+    """Test that the time saved in a state file given from the home directory with a tilde is resumed from."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    (tmp_path / "last_archived").write_text("2026-11-30T08:19:46.576000+00:00\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert list(file_generator(**dict(FS_CONFIG, state_file="~/last_archived"))) == []
+
+
+@responses.activate
+@freeze_time(WINDOW_END)
+def test_file_generator_creates_the_directory_of_the_state_file(tmp_path):
+    """Test that the directory of the state file is created when missing, eg ~/.local/state/pytroll-watchers."""
+    _stub_rrd_with_the_recorded_scene_newly_archived()
+    state_file = tmp_path / "state" / "pytroll-watchers" / "last_archived"
+    list(file_generator(**dict(FS_CONFIG, state_file=state_file)))
+    assert state_file.read_text() == "2026-11-30T08:19:46.576000+00:00\n"
 
 
 @responses.activate
@@ -861,8 +989,14 @@ def _stub_rrd_with_the_recorded_scene_ordered_60_hours_ago():
 
 def _stub_download_link_of_the_recorded_scene():
     """Make RRD give the download link of the recorded scene."""
-    responses.get(BASE_URL + "/dred/mw/getdownload?sceneId=30437&index=0",
-                  json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
+    _stub_download_links_of_scenes(30437)
+
+
+def _stub_download_links_of_scenes(*scene_ids):
+    """Make RRD give a download link for each of the scenes."""
+    for scene_id in scene_ids:
+        responses.get(BASE_URL + f"/dred/mw/getdownload?sceneId={scene_id}&index=0",
+                      json=_link_to(ARCHIVE_URL + "?" + SIGNATURE_QUERY))
 
 
 def _recorded_item_found():
@@ -870,9 +1004,10 @@ def _recorded_item_found():
     return dict(_archived_at("2026-11-30T08:19:46.576Z"), id=RECORDED_ITEM_ID)
 
 
-def _poller():
+def _poller(**options):
     """Create a poller of collection 1, for data archived after the start of the window, polling every 5 minutes."""
-    return RRDPoller(dict(SEARCH_FILTER, collections=[1]), AUTH, ORDER_CONFIG, timedelta(minutes=5), WINDOW_START)
+    return RRDPoller(dict(SEARCH_FILTER, collections=[1]), AUTH, ORDER_CONFIG, timedelta(minutes=5), WINDOW_START,
+                     **options)
 
 
 def _archived_at(archiving_date):

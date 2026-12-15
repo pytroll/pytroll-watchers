@@ -6,7 +6,8 @@ import signal
 import time
 from collections.abc import Generator
 from logging import getLogger
-from os import environ
+from os import environ, replace
+from pathlib import Path
 from threading import Event
 
 logger = getLogger(__name__)
@@ -64,3 +65,27 @@ def get_oauth_credentials(ds_auth: dict[str, str]) -> tuple[str, str]:
         username, _, password = netrc.netrc(ds_auth.get("netrc_file")).authenticators(ds_auth["netrc_host"])
         creds = (username, password)
     return creds
+
+
+def load_saved_time(state_file):
+    """Load the time saved in the state file, or None if there is no state file or nothing saved in it yet."""
+    if state_file is None or not _path_of(state_file).exists():
+        return None
+    return datetime.datetime.fromisoformat(_path_of(state_file).read_text().strip())
+
+
+def save_time(state_file, time_to_save):
+    """Save the time in the state file, on one line, replacing it at once so that a crash cannot leave half of it.
+
+    The directory of the state file is created if needed.
+    """
+    state_file = _path_of(state_file)
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    new_state_file = state_file.with_name(state_file.name + ".new")
+    new_state_file.write_text(time_to_save.isoformat() + "\n")
+    replace(new_state_file, state_file)
+
+
+def _path_of(state_file):
+    """Get the path of the state file, which can be given from the home directory, eg as ~/.local/state/watcher."""
+    return Path(state_file).expanduser()

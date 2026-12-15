@@ -9,6 +9,12 @@ Note:
     or in a netrc file pointed to by the config's "netrc_file" (optional for `~/.netrc`) and "netrc_host".
     S3 credentials can be passed through the standard AWS config files or environment variables.
 
+To resume where it left off after a restart, the watcher can save the latest publication time of the data it generated
+in a `state_file`, a file holding one line with that time, after each poll. At startup, the data published after the
+saved time is fetched, instead of since `start_from`, which is then only used for the first start. Following the XDG
+specification, the state file can for example be put in `~/.local/state/pytroll-watchers/`; its directory is created if
+needed.
+
 
 Example of configuration file to retrieve SAR data from dataspace:
 
@@ -26,6 +32,7 @@ Example of configuration file to retrieve SAR data from dataspace:
         minutes: 10
       start_from:
         hours: 1
+      state_file: ~/.local/state/pytroll-watchers/s1_watcher_last_published
     publisher_config:
       name: s1_watcher
       nameservers: false
@@ -52,7 +59,7 @@ from requests.exceptions import RequestException
 from requests_oauthlib import OAuth2Session
 from upath import UPath
 
-from pytroll_watchers.common import fromisoformat, get_oauth_credentials, run_every
+from pytroll_watchers.common import fromisoformat, get_oauth_credentials, load_saved_time, run_every, save_time
 from pytroll_watchers.publisher import file_publisher_from_generator
 
 client_id = "cdse-public"
@@ -79,7 +86,8 @@ def file_generator(filter_string,
                    polling_interval,
                    dataspace_auth,
                    start_from=None,
-                   storage_options=None):
+                   storage_options=None,
+                   state_file=None):
     """Generate new objects by polling copernicus dataspace.
 
     Args:
@@ -95,6 +103,8 @@ def file_generator(filter_string,
             nothing older than when the generator starts will be fetched. Same format accepted as polling_interval.
         storage_options: The options to pass the S3Path instance, usually include ways to get credentials to the
             copernicus object store, like `profile` from the .aws configuration files.
+        state_file: The file to save the latest publication time of the data generated in after each poll, to resume
+            from it after a restart, instead of `start_from`. Optional.
 
     Yields:
         Tuples of UPath (s3) and metadata.
@@ -107,12 +117,14 @@ def file_generator(filter_string,
     if start_from is None:
         start_from = datetime.timedelta(0)
 
-    last_pub_date = datetime.datetime.now(datetime.timezone.utc) - start_from
+    last_pub_date = load_saved_time(state_file) or datetime.datetime.now(datetime.timezone.utc) - start_from
 
     for next_check in run_every(polling_interval):
         for s3path, metadata in _published_since(last_pub_date, filter_string, dataspace_auth, storage_options):
             last_pub_date = _update_last_publication_date(last_pub_date, metadata)
             yield s3path, metadata
+        if state_file is not None:
+            save_time(state_file, last_pub_date)
         logger.info("Finished polling.")
         if next_check > datetime.datetime.now(datetime.timezone.utc):
             logger.info(f"Next iteration at {next_check}")

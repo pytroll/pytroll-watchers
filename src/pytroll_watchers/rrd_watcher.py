@@ -9,6 +9,14 @@ polls it for new data, orders it, and publishes it when available. At each poll:
 - the available data of the recent orders of the account, matching the search and archived since `start_from` before
   the watcher started, is published once, with all the polarizations of an acquisition in one message.
 
+To resume where it left off after a restart, the watcher can save the archiving time of the data it published in a
+`state_file`, a file holding one line with that time (eg `2026-12-15T08:19:46.576000+00:00`). At startup, the data
+archived after the saved time is looked for, instead of since `start_from`, which is then only used for the first start.
+The time is saved after each acquisition published, never goes back, and is held back while an acquisition could not be
+published (eg as the disk was full), so that it is not skipped after a restart. Setting the time back by hand makes the
+watcher publish again what was archived since. Following the XDG specification, the state file can for example be put
+in `~/.local/state/pytroll-watchers/`; its directory is created if needed.
+
 As the orders of the account are checked at each poll, several watchers (eg for a test and a production environment)
 can use the same account and the same configuration: the data is ordered by whichever watcher finds it first, and
 published by each of them. Should two watchers order at the same time, the data may be ordered twice, but is still
@@ -51,6 +59,7 @@ Example of configuration file to retrieve wide swath SAR data for ice charting:
         minutes: 5
       start_from:
         hours: 24
+      state_file: ~/.local/state/pytroll-watchers/rrd_watcher_last_archived
     publisher_config:
       name: rrd_watcher
       nameservers: false
@@ -73,7 +82,7 @@ from urllib.parse import unquote
 from requests.exceptions import RequestException
 from upath import UPath
 
-from pytroll_watchers.common import run_every
+from pytroll_watchers.common import load_saved_time, run_every, save_time
 from pytroll_watchers.dataspace_watcher import get_oauth
 from pytroll_watchers.publisher import file_publisher_from_generator
 
@@ -325,9 +334,9 @@ def archived_between(found, since, until):
             for collection in found]
 
 
-def _item_ids(found):
-    """Get the ids of the items found."""
-    return {item["id"] for collection in found for item in collection["items"]}
+def _archiving_times(found):
+    """Get the archiving times of the items found, by item id."""
+    return {item["id"]: _archiving_time(item) for collection in found for item in collection["items"]}
 
 
 def _ordered_item_ids(orders):
@@ -351,14 +360,46 @@ def _archiving_time(item):
     return datetime.fromisoformat(item["properties"]["ra:archiving_date"])
 
 
+class PublishedArchivingTimes:
+    """Keep track of the archiving times of the acquisitions published, to resume from them after a restart.
+
+    The latest archiving time published is saved in the state file, if any, unless an acquisition could not be
+    published: the time is then held back until it is, so that the acquisition is not skipped after a restart.
+    """
+
+    def __init__(self, archived_since, state_file):
+        """Set up the tracking of the data archived after `archived_since`."""
+        self._state_file = state_file
+        self._saved = archived_since
+        self._latest = archived_since
+        self._not_published = set()
+
+    def published(self, archived_at):
+        """Record the publication of an acquisition, given the archiving times of its items by item id."""
+        self._not_published.discard(frozenset(archived_at))
+        self._latest = max(self._latest, *archived_at.values())
+        self._save()
+
+    def not_published(self, archived_at):
+        """Record that an acquisition could not be published, given the archiving times of its items by item id."""
+        self._not_published.add(frozenset(archived_at))
+
+    def _save(self):
+        """Save the latest archiving time published, if asked to and no acquisition is held back."""
+        if self._state_file is not None and self._latest > self._saved and not self._not_published:
+            self._saved = self._latest
+            save_time(self._state_file, self._latest)
+
+
 class RRDPoller:
     """Poll RRD for new data, order it, and generate it when it is available."""
 
     def __init__(self, search_filter, rrd_auth, order_config, polling_interval, archived_since,
-                 lookback=MINIMUM_LOOKBACK):
+                 lookback=MINIMUM_LOOKBACK, state_file=None):
         """Set up the poller, to handle the data archived after `archived_since`.
 
-        The data sensed, and the orders placed, within the `lookback` time before each poll are looked at.
+        The data sensed, and the orders placed, within the `lookback` time before each poll are looked at. The
+        archiving time of the data published is saved in the `state_file`, if any, to resume from after a restart.
         """
         self._requester = RRDRequests(rrd_auth)
         self._search_filter = search_filter
@@ -368,6 +409,7 @@ class RRDPoller:
         self._lookback = lookback
         self._published_item_ids = set()
         self._reported_failures = set()
+        self._published_archiving_times = PublishedArchivingTimes(archived_since, state_file)
 
     def poll(self, now):
         """Poll RRD once, and generate the paths and metadata of the acquisitions that became available."""
@@ -386,7 +428,7 @@ class RRDPoller:
             logger.error(f"Could not list the recent orders: {err}")
             return
         looked_for = archived_between(found, self._archived_since, now)
-        yield from self._publish_available(recent_orders, _item_ids(looked_for))
+        yield from self._publish_available(recent_orders, _archiving_times(looked_for))
 
     def _search(self, now):
         """Search the data sensed recently."""
@@ -405,13 +447,16 @@ class RRDPoller:
         if order_id is not None:
             logger.info(f"Ordered {_number_of_items(new)} new item(s) as order {order_id}")
 
-    def _publish_available(self, orders, found_ids):
-        """Generate the available acquisitions found by the search in the orders, and report the failed ones."""
+    def _publish_available(self, orders, archiving_times):
+        """Generate the available acquisitions found by the search in the orders, and report the failed ones.
+
+        The archiving times of the items found are given by item id.
+        """
         for order in orders:
-            scenes = [scene for scene in available_scenes(order) if scene["item"]["id"] in found_ids]
+            scenes = [scene for scene in available_scenes(order) if scene["item"]["id"] in archiving_times]
             for acquisition in group_by_acquisition(self._unpublished(scenes)):
-                yield from self._publish(acquisition, order)
-            self._report_failures(order, found_ids)
+                yield from self._publish(acquisition, order, archiving_times)
+            self._report_failures(order, archiving_times)
 
     def _report_failures(self, order, found_ids):
         """Report once the scenes found that failed."""
@@ -420,12 +465,14 @@ class RRDPoller:
                 logger.warning(f"Scene {scene['item']['id']} failed: {_status_of(scene)}")
                 self._reported_failures.add(scene["item"]["id"])
 
-    def _publish(self, scenes, order):
+    def _publish(self, scenes, order, archiving_times):
         """Generate the paths and metadata of the acquisition, and remember it as published when it was."""
+        archived_at = {scene["item"]["id"]: archiving_times[scene["item"]["id"]] for scene in scenes}
         try:
             paths = _one_per_archive([path for scene in scenes for path in download_links(self._requester, scene)])
         except RRDError as err:
             logger.error(f"Could not get the download links of order {order['order_id']}: {err}")
+            self._published_archiving_times.not_published(archived_at)
             return
         metadata = acquisition_metadata(scenes)
         logger.info(f"Publishing the {metadata['platform_name']} acquisition of {metadata['start_time']}")
@@ -434,20 +481,27 @@ class RRDPoller:
         except Exception as err:
             logger.error(f"Could not publish the {metadata['platform_name']} acquisition of "
                          f"{metadata['start_time']}, retrying at the next poll: {err}")
+            self._published_archiving_times.not_published(archived_at)
             return
         self._published_item_ids.update(scene["item"]["id"] for scene in scenes)
+        self._published_archiving_times.published(archived_at)
 
     def _unpublished(self, scenes):
         """Keep the scenes not published yet."""
         return [scene for scene in scenes if scene["item"]["id"] not in self._published_item_ids]
 
 
-def file_generator(filter, rrd_auth, order, polling_interval, start_from):  # noqa: A002
-    """Generate the paths and metadata of the new data of RRD, polling it regularly."""
+def file_generator(filter, rrd_auth, order, polling_interval, start_from, state_file=None):  # noqa: A002
+    """Generate the paths and metadata of the new data of RRD, polling it regularly.
+
+    The data archived since the time saved in the `state_file`, if any, is generated, or else since `start_from` ago.
+    """
     polling_interval = timedelta(**polling_interval)
     start_from = timedelta(**start_from)
+    now = datetime.now(timezone.utc)
+    archived_since = load_saved_time(state_file) or now - start_from
     poller = RRDPoller(filter, rrd_auth, order, polling_interval,
-                       datetime.now(timezone.utc) - start_from, max(MINIMUM_LOOKBACK, start_from))
+                       archived_since, max(MINIMUM_LOOKBACK, now - archived_since), state_file)
     for _ in run_every(polling_interval):
         yield from poller.poll(datetime.now(timezone.utc))
 
