@@ -57,7 +57,6 @@ Example of configuration file to retrieve wide swath SAR data for ice charting:
       port: 3000
     message_config:
       subject: /segment/sar/
-      atype: dataset
     data_config:
       fetch:
         destination: /data/rrd

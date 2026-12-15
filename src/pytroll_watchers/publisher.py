@@ -129,8 +129,22 @@ def _create_message(file_item, file_metadata, config):
 
     message_parameters["data"].update(message_data)
     message_parameters["subject"] = message_parameters["subject"].format(**message_parameters["data"])
+    message_parameters["atype"] = _message_type(message_parameters.get("atype"), message_parameters["data"])
 
     return Message(**message_parameters)
+
+
+def _message_type(configured_type, data):
+    """Get the type of the message publishing the data: a dataset of files, or a single file.
+
+    Other types than these, eg from the generator, are kept as they are.
+    """
+    if configured_type not in (None, "file", "dataset"):
+        return configured_type
+    message_type = "dataset" if "dataset" in data else "file"
+    if configured_type not in (None, message_type):
+        logger.warning(f"Publishing as a {message_type}, not a {configured_type} as configured, to match the data")
+    return message_type
 
 
 def _prepare_data_as_one_dataset(file_items, data_config):

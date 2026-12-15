@@ -275,7 +275,7 @@ def test_publishing_several_files_as_one_dataset(tmp_path):
 
 def test_unpacking_a_fetched_archive(tmp_path):
     """Test that an archive can be fetched, then unpacked."""
-    archive = UPath("file://" + str(_create_tar_gz(tmp_path, "hh")))
+    archive = _hh_archive(tmp_path)
     destination = tmp_path / "fetched"
     destination.mkdir()
     data_config = dict(fetch=dict(destination=str(destination)), unpack=dict(format="tar"))
@@ -284,7 +284,7 @@ def test_unpacking_a_fetched_archive(tmp_path):
 
 def test_publishing_the_members_of_a_fetched_and_decompressed_archive(tmp_path):
     """Test that a gzipped archive can be decompressed when fetched, and its members published from the tar."""
-    archive = UPath("file://" + str(_create_tar_gz(tmp_path, "hh")))
+    archive = _hh_archive(tmp_path)
     destination = tmp_path / "fetched"
     destination.mkdir()
     data_config = dict(fetch=dict(destination=str(destination), decompress=["gz"]), unpack=dict(format="infer"))
@@ -292,12 +292,40 @@ def test_publishing_the_members_of_a_fetched_and_decompressed_archive(tmp_path):
     assert [file["uri"] for file in dataset] == [f"tar://image_hh.tif::file://{destination}/scene_hh.tar"]
 
 
+def test_the_members_of_an_archive_are_published_as_a_dataset_without_configuring_it(tmp_path):
+    """Test that the message type is dataset when the archive is unpacked, without having to configure it."""
+    archive = _hh_archive(tmp_path)
+    message = _published_message(archive, dict(unpack=dict(format="tar")), dict(subject="/segment/sar/"))
+    assert message.type == "dataset"
+
+
+def test_a_file_is_published_as_a_file_without_configuring_it(tmp_path):
+    """Test that the message type is file when a file is published as is, without having to configure it."""
+    archive = _hh_archive(tmp_path)
+    message = _published_message(archive, dict(), dict(subject="/segment/sar/"))
+    assert message.type == "file"
+
+
+def test_the_members_of_an_archive_are_published_as_a_dataset_even_if_configured_as_a_file(tmp_path, caplog):
+    """Test that a configured message type contradicting the data is corrected, and the mistake reported."""
+    archive = _hh_archive(tmp_path)
+    message = _published_message(archive, dict(unpack=dict(format="tar")), dict(subject="/segment/sar/", atype="file"))
+    assert message.type == "dataset"
+    assert "Publishing as a dataset, not a file as configured" in caplog.text
+
+
+def test_other_message_types_than_file_and_dataset_are_published_as_configured(tmp_path):
+    """Test that the message type is only derived from the data when it is a file or a dataset."""
+    message = _published_message(_hh_archive(tmp_path), dict(), dict(subject="/segment/sar/", atype="collection"))
+    assert message.type == "collection"
+
+
 def test_unpacking_archives_of_inferred_formats(tmp_path):
     """Test that the format of the archives can be inferred from their names, as providers use different ones."""
     zip_archive = tmp_path / "scene_hv.zip"
     with ZipFile(zip_archive, "w") as archive:
         archive.writestr("image_hv.tif", b"data")
-    paths = [UPath("file://" + str(_create_tar_gz(tmp_path, "hh"))), UPath("file://" + str(zip_archive))]
+    paths = [_hh_archive(tmp_path), UPath("file://" + str(zip_archive))]
     message = _published_message(paths, dict(unpack=dict(format="infer")))
     assert _uids_in(message) == ["image_hh.tif", "image_hv.tif"]
 
@@ -379,9 +407,10 @@ def _publish_polarizations_as_one_message(directory, data_config):
     return _published_message(paths, data_config)
 
 
-def _published_message(paths, data_config):
-    """Publish the path or paths as one dataset message, and return it."""
-    message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
+def _published_message(paths, data_config, message_settings=None):
+    """Publish the path or paths as one message, and return it."""
+    if message_settings is None:
+        message_settings = dict(subject="/segment/sar/", atype="dataset", data=dict(sensor="sar"))
     with patched_publisher() as messages:
         file_publisher_from_generator([[paths, dict()]],
                                       dict(publisher_config=dict(nameservers=False, port=1979),
@@ -393,6 +422,11 @@ def _published_message(paths, data_config):
 def _uids_in(message):
     """Get the uids of the files of the dataset in the message."""
     return [file_location["uid"] for file_location in message.data["dataset"]]
+
+
+def _hh_archive(directory):
+    """Create a gzipped tar archive of the hh polarization, and return its path."""
+    return UPath("file://" + str(_create_tar_gz(directory, "hh")))
 
 
 def _create_tar_gz(directory, polarization):

@@ -102,6 +102,15 @@ pytroll-watcher script, eg::
       var_agency: NOAA
 
 
+Message type
+============
+
+The type of the message follows from what it publishes: "dataset" when it publishes several files, eg the contents of
+an unpacked archive or directory, and "file" otherwise. So the `atype` of the `message_config` can be left out. An
+`atype` of "file" or "dataset" contradicting the data is corrected, with a warning in the log, while other types are
+published as configured.
+
+
 Message subject interpolation
 =============================
 

@@ -32,7 +32,6 @@ Example of configuration file to retrieve SAR data from dataspace:
       port: 3000
     message_config:
       subject: /segment/s1/l1b/
-      atype: file
       aliases:
         sensor:
           SAR: SAR-C
