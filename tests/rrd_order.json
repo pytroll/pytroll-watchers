@@ -1,0 +1,379 @@
+{
+ "error": false,
+ "order": {
+  "customer": {
+   "id": "1",
+   "email": "jane.doe@example.com",
+   "firstname": "Jane",
+   "lastname": "Doe",
+   "organization_name": "Example Org",
+   "sso_id": "00000000-0000-0000-0000-000000000000",
+   "terms_acceptances": null
+  },
+  "project": {
+   "id": 8,
+   "name": "National Public Authorities",
+   "identifier": "NPAU",
+   "role": null,
+   "permissions": null,
+   "access_group": {
+    "name": "National Public Authorities"
+   },
+   "project": {
+    "name": "National Public Authorities"
+   },
+   "quota": null,
+   "roles": null,
+   "originator_group": null,
+   "activation_identifier": "NPAU",
+   "sub_project": {
+    "name": "National Public Authorities"
+   },
+   "distribution_list": [],
+   "in_distribution_list": null,
+   "warn_threshold": null,
+   "negative_allowed": false,
+   "warn_email": []
+  },
+  "products": [
+   {
+    "name": "Rolling Archive",
+    "quota": 0.0,
+    "scenes": [
+     {
+      "quota": 0.0,
+      "request": {
+       "collections": [
+        "1"
+       ],
+       "filter": {
+        "op": "and",
+        "args": [
+         {
+          "op": "in",
+          "args": [
+           {
+            "property": "metadata_source"
+           },
+           [
+            "ROLLING_ARCHIVE"
+           ]
+          ]
+         },
+         {
+          "op": "in",
+          "args": [
+           {
+            "property": "resolution_class"
+           },
+           [
+            "HR1",
+            "HR2",
+            "MR1",
+            "MR2"
+           ]
+          ]
+         },
+         {
+          "op": "in",
+          "args": [
+           {
+            "property": "sar:instrument_mode"
+           },
+           [
+            "SAR_SC_S",
+            "SAR_WS_S",
+            "ScanSAR Wide",
+            "ScanSAR Huge",
+            "ScanSAR-1",
+            "ScanSAR-2",
+            "Wide",
+            "SCAN"
+           ]
+          ]
+         },
+         {
+          "op": "in",
+          "args": [
+           {
+            "property": "sar:polarizations"
+           },
+           [
+            "HV",
+            "HH",
+            "VV",
+            "VH",
+            "HH_HV",
+            "VH_VV"
+           ]
+          ]
+         }
+        ]
+       },
+       "aoi": {
+        "type": "Polygon",
+        "coordinates": [
+         [
+          [
+           9.08,
+           60
+          ],
+          [
+           16.25,
+           59.77
+          ],
+          [
+           17.5,
+           63.06
+          ],
+          [
+           21.83,
+           66.02
+          ],
+          [
+           26.41,
+           65.75
+          ],
+          [
+           22.22,
+           60.78
+          ],
+          [
+           28.9,
+           60.82
+          ],
+          [
+           30.54,
+           60.01
+          ],
+          [
+           20.2,
+           53.57
+          ],
+          [
+           9.06,
+           53.5
+          ],
+          [
+           9.08,
+           60
+          ]
+         ]
+        ]
+       },
+       "datetime": "2026-11-30T03:49:00.000Z/2026-11-30T05:49:00.000Z"
+      },
+      "item": {
+       "type": "Feature",
+       "id": "07ca78a3-bb9b-4e58-86e9-c8cb4d005705",
+       "bbox": [
+        22.313438,
+        63.796382,
+        27.640866,
+        66.075735
+       ],
+       "links": [
+        {
+         "rel": "root",
+         "type": "application/json",
+         "href": "null"
+        },
+        {
+         "rel": "collection",
+         "type": "application/json",
+         "href": "null"
+        },
+        {
+         "rel": "parent",
+         "type": "application/json",
+         "href": "null"
+        },
+        {
+         "rel": "self",
+         "type": "application/json",
+         "href": "null"
+        }
+       ],
+       "assets": {
+        "quicklook": {
+         "href": "https://gateway-rrd.rapidresponse.copernicus.eu/api/sor/mw/quicklook?url=general/07ca78a3-bb9b-4e58-86e9-c8cb4d005705/quicklook.tiff",
+         "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+         "title": "Quicklook",
+         "roles": [
+          "overview"
+         ],
+         "sh:collection_id": "025b7a12-2079-46c3-804d-543b918df634",
+         "sh:collection_name": "GENERAL",
+         "sh:tile_id": "b363c0aa-79be-4bf4-a2eb-cc8538e78afc",
+         "sh:ingested": true,
+         "file:size": 20682942
+        },
+        "data": {
+         "href": "general/07ca78a3-bb9b-4e58-86e9-c8cb4d005705/SO_000192557_0001_1.tar.gz",
+         "type": "application/gzip",
+         "title": "Product",
+         "roles": [
+          "data"
+         ],
+         "file:size": 314905095
+        },
+        "metadata": {
+         "href": "general/07ca78a3-bb9b-4e58-86e9-c8cb4d005705/stac-item.json",
+         "type": "application/json",
+         "title": "Metadata",
+         "roles": [
+          "metadata"
+         ]
+        },
+        "thumbnail": {
+         "href": "https://gateway-rrd.rapidresponse.copernicus.eu/api/sor/mw/quicklook?url=general/07ca78a3-bb9b-4e58-86e9-c8cb4d005705/thumbnail.png",
+         "type": "image/png",
+         "roles": [
+          "thumbnail"
+         ],
+         "file:size": 44730
+        },
+        "quicklook-png": {
+         "href": "https://gateway-rrd.rapidresponse.copernicus.eu/api/sor/mw/quicklook?url=general/07ca78a3-bb9b-4e58-86e9-c8cb4d005705/quicklook.png",
+         "type": "image/png",
+         "roles": [
+          "overview"
+         ],
+         "file:size": 2743493
+        },
+        "visual": {
+         "href": "general/07ca78a3-bb9b-4e58-86e9-c8cb4d005705/SO_000192557_0001_1_HH.tif",
+         "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+         "title": "Fullresolution",
+         "roles": [
+          "visual"
+         ],
+         "sh:collection_id": "0ac42799-ffac-4d14-a9f6-c9760a4c3f39",
+         "sh:collection_name": "GENERAL_TERRASAR-X/TANDEM-X_GEC_RE_HH",
+         "sh:tile_id": "b2557179-d788-4bc1-9beb-6a71b5cece9d",
+         "sh:ingested": true,
+         "file:size": 262157381
+        }
+       },
+       "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+         [
+          [
+           27.603309,
+           65.672314
+          ],
+          [
+           23.336085,
+           66.017801
+          ],
+          [
+           22.646745,
+           64.218121
+          ],
+          [
+           26.639812,
+           63.885347
+          ],
+          [
+           27.603309,
+           65.672314
+          ]
+         ]
+        ]
+       },
+       "collection": "GENERAL",
+       "properties": {
+        "mission": "TSX-1",
+        "datetime": "2026-11-30T04:49:12.117Z",
+        "platform": "TSX-1",
+        "instrument": "SAR",
+        "constellation": "TerraSAR-X/TanDEM-X",
+        "providers": [
+         {
+          "url": "https://intelligence.airbus.com/",
+          "name": "Airbus Defence and Space GmbH",
+          "roles": [
+           "licensor"
+          ]
+         }
+        ],
+        "mission_id": "1",
+        "sat:orbit_state": "descending",
+        "sat:absolute_orbit": 107914,
+        "sat:relative_orbit": 32,
+        "sat:platform_international_designator": "2007-026A",
+        "end_datetime": "2026-11-30T04:49:26.615Z",
+        "start_datetime": "2026-11-30T04:48:57.617Z",
+        "sar:polarizations": [
+         "HH"
+        ],
+        "sar:frequency_band": "X",
+        "sar:instrument_mode": "SAR_WS_S",
+        "metadata_source": "ROLLING_ARCHIVE",
+        "resolution_class": "MR1",
+        "view:azimuth": 191.07,
+        "product:type": "GEC_RE"
+       },
+       "stac_version": "1.0.0"
+      },
+      "scene_id": 30437,
+      "product_options": [],
+      "final_quota": 0.0,
+      "ccme_order": {
+       "operator": "false",
+       "accepted": false,
+       "rejected": false,
+       "cancelled": false,
+       "acceptable": true,
+       "downloadable": true,
+       "cancellable": false,
+       "ccme_order_id": "21335",
+       "order_status": "available",
+       "final_quota": 0.0,
+       "status_history": [
+        {
+         "id": "127912",
+         "status": "available",
+         "timestamp": "2026-12-02 12:39:51",
+         "status_timestamp": "2026-12-02 12:39:51"
+        }
+       ],
+       "is_cancelled": false,
+       "stac_ingestion_list": [
+        {
+         "stac_item_id": "07ca78a3-bb9b-4e58-86e9-c8cb4d005705"
+        }
+       ]
+      },
+      "stac_resolution_class": "MR1"
+     }
+    ],
+    "order_item_id": "16968",
+    "product_id": "382",
+    "product_sku": "rolling-archive-archive-sar-mr1",
+    "sensor_type": "SAR",
+    "logo_url": "https://magento-rrd.rapidresponse.copernicus.eu/media/catalog/productno_selection",
+    "final_quota": 0.0,
+    "spatial_resolution_class": "MR1",
+    "product_type": "Archive",
+    "use_case": "UC1b"
+   }
+  ],
+  "quota": 0.0,
+  "request": {},
+  "order_id": "9864",
+  "order_type": "Archive",
+  "use_case": "UC1b",
+  "increment_id": "000010138",
+  "order_activation_id": "NPAU_1337_001",
+  "order_handling": "customer",
+  "source": "API",
+  "order_description": "pytroll-watchers test",
+  "order_date": "2026-12-02T12:39:49.000Z",
+  "order_completion_date": "2026-12-02T12:39:51.000Z",
+  "order_status": "Completed",
+  "quote_id": "4492",
+  "final_quota": 0.0
+ }
+}

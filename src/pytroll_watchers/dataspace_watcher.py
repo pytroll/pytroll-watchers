@@ -9,6 +9,21 @@ Note:
     or in a netrc file pointed to by the config's "netrc_file" (optional for `~/.netrc`) and "netrc_host".
     S3 credentials can be passed through the standard AWS config files or environment variables.
 
+To resume where it left off after a restart, the watcher can save the latest publication time of the data it generated
+in a `state_file`, a file holding one line with that time, after each poll. At startup, the data published after the
+saved time is fetched, instead of since `start_from`, which is then only used for the first start. Following the XDG
+specification, the state file can for example be put in `~/.local/state/pytroll-watchers/`; its directory is created if
+needed.
+
+
+Note:
+    The sensor is published in lower case, eg "sar" for Sentinel-1, which is the value to give in the `aliases`.
+
+Warning:
+    Only the first page of the answer of the catalogue, ie 20 products, is read at each poll, and the next poll goes on
+    from the latest publication time read. As the catalogue does not promise to list the products in publication order,
+    products can be missed when more than 20 are published between two polls, eg when starting with a long
+    `start_from`: keep `start_from` short enough for the first poll, the `state_file` taking over after it.
 
 Example of configuration file to retrieve SAR data from dataspace:
 
@@ -26,16 +41,16 @@ Example of configuration file to retrieve SAR data from dataspace:
         minutes: 10
       start_from:
         hours: 1
+      state_file: ~/.local/state/pytroll-watchers/s1_watcher_last_published
     publisher_config:
       name: s1_watcher
       nameservers: false
       port: 3000
     message_config:
       subject: /segment/s1/l1b/
-      atype: file
       aliases:
         sensor:
-          SAR: SAR-C
+          sar: SAR-C
     data_config:
       unpack:
         format: directory
@@ -49,14 +64,16 @@ from contextlib import suppress
 from functools import cache
 
 from oauthlib.oauth2 import LegacyApplicationClient
+from requests.exceptions import RequestException
 from requests_oauthlib import OAuth2Session
 from upath import UPath
 
-from pytroll_watchers.common import fromisoformat, get_oauth_credentials, run_every
+from pytroll_watchers.common import fromisoformat, get_oauth_credentials, load_saved_time, run_every, save_time
 from pytroll_watchers.publisher import file_publisher_from_generator
 
 client_id = "cdse-public"
 token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"  # noqa
+TOKEN_EXPIRY_MARGIN = 60
 logger = logging.getLogger(__name__)
 
 
@@ -78,7 +95,8 @@ def file_generator(filter_string,
                    polling_interval,
                    dataspace_auth,
                    start_from=None,
-                   storage_options=None):
+                   storage_options=None,
+                   state_file=None):
     """Generate new objects by polling copernicus dataspace.
 
     Args:
@@ -94,6 +112,8 @@ def file_generator(filter_string,
             nothing older than when the generator starts will be fetched. Same format accepted as polling_interval.
         storage_options: The options to pass the S3Path instance, usually include ways to get credentials to the
             copernicus object store, like `profile` from the .aws configuration files.
+        state_file: The file to save the latest publication time of the data generated in after each poll, to resume
+            from it after a restart, instead of `start_from`. Optional.
 
     Yields:
         Tuples of UPath (s3) and metadata.
@@ -106,16 +126,27 @@ def file_generator(filter_string,
     if start_from is None:
         start_from = datetime.timedelta(0)
 
-    last_pub_date = datetime.datetime.now(datetime.timezone.utc) - start_from
+    last_pub_date = load_saved_time(state_file) or datetime.datetime.now(datetime.timezone.utc) - start_from
 
     for next_check in run_every(polling_interval):
-        generator = generate_download_links_since(filter_string, dataspace_auth, last_pub_date, storage_options)
-        for s3path, metadata in generator:
+        for s3path, metadata in _published_since(last_pub_date, filter_string, dataspace_auth, storage_options):
             last_pub_date = _update_last_publication_date(last_pub_date, metadata)
             yield s3path, metadata
+        if state_file is not None:
+            save_time(state_file, last_pub_date)
         logger.info("Finished polling.")
         if next_check > datetime.datetime.now(datetime.timezone.utc):
             logger.info(f"Next iteration at {next_check}")
+
+
+def _published_since(last_publication_date, filter_string, dataspace_auth, storage_options):
+    """Get the data published since `last_publication_date`, or none if the catalogue cannot be read."""
+    try:
+        return list(generate_download_links_since(filter_string, dataspace_auth, last_publication_date,
+                                                  storage_options))
+    except RequestException as err:
+        logger.error(f"Could not poll the dataspace: {err}")
+        return []
 
 
 def _update_last_publication_date(last_publication_date, metadata):
@@ -209,19 +240,19 @@ class CopernicusOAuth2Session():
         self._oauth.register_compliance_hook("access_token_response", compliance_hook)
         self._token_user, self._token_pass = dataspace_credentials
 
-    def get(self, url):
+    def get(self, url, timeout=None):
         """Run a get request."""
         self.fetch_token()
-        return self._oauth.get(url).json()
+        return self._oauth.get(url, timeout=timeout).json()
 
-    def post(self, url, payload):
+    def post(self, url, payload=None, timeout=None):
         """Post a payload."""
         self.fetch_token()
-        return self._oauth.post(url, json=payload).json()
+        return self._oauth.post(url, json=payload, timeout=timeout).json()
 
     def has_valid_token(self):
-        """Do we have a valid token."""
-        return self._oauth.token and self._oauth.token["expires_at"] > time.time()
+        """Do we have a token valid long enough for a request to reach the server before it expires."""
+        return self._oauth.token and self._oauth.token["expires_at"] > time.time() + TOKEN_EXPIRY_MARGIN
 
     def fetch_token(self):
         """Fetch the token."""

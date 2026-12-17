@@ -21,7 +21,6 @@ An example configuration file to retrieve Sentinel 1 data from a DHuS instance:
     name: s1_watcher
   message_config:
     subject: /segment/s1/l1b/
-    atype: dataset
     aliases:
         sensor:
           SAR: SAR-C

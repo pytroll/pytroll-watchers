@@ -102,6 +102,25 @@ pytroll-watcher script, eg::
       var_agency: NOAA
 
 
+Fields of the metadata can also be renamed with `rename`, giving the new name of each field. Fields missing from the
+metadata of a message are left out, and `aliases` apply to the fields before they are renamed. For example, to publish
+the `operationalMode` of the Sentinel-1 products found by the dataspace watcher as `sensor_mode`::
+
+  message_config:
+    subject: /segment/s1/l1b/
+    rename:
+      operationalMode: sensor_mode
+
+
+Message type
+============
+
+The type of the message follows from what it publishes: "dataset" when it publishes several files, eg the contents of
+an unpacked archive or directory, and "file" otherwise. So the `atype` of the `message_config` can be left out. An
+`atype` of "file" or "dataset" contradicting the data is corrected, with a warning in the log, while other types are
+published as configured.
+
+
 Message subject interpolation
 =============================
 
