@@ -16,6 +16,15 @@ specification, the state file can for example be put in `~/.local/state/pytroll-
 needed.
 
 
+Note:
+    The sensor is published in lower case, eg "sar" for Sentinel-1, which is the value to give in the `aliases`.
+
+Warning:
+    Only the first page of the answer of the catalogue, ie 20 products, is read at each poll, and the next poll goes on
+    from the latest publication time read. As the catalogue does not promise to list the products in publication order,
+    products can be missed when more than 20 are published between two polls, eg when starting with a long
+    `start_from`: keep `start_from` short enough for the first poll, the `state_file` taking over after it.
+
 Example of configuration file to retrieve SAR data from dataspace:
 
 .. code-block:: yaml
@@ -41,7 +50,7 @@ Example of configuration file to retrieve SAR data from dataspace:
       subject: /segment/s1/l1b/
       aliases:
         sensor:
-          SAR: SAR-C
+          sar: SAR-C
     data_config:
       unpack:
         format: directory
