@@ -320,6 +320,18 @@ def test_other_message_types_than_file_and_dataset_are_published_as_configured(t
     assert message.type == "collection"
 
 
+def test_metadata_fields_can_be_renamed(tmp_path):
+    """Test that a field of the metadata can be renamed in the message, eg operationalMode to sensor_mode."""
+    message = _published_with_renamed_fields(_hh_archive(tmp_path), dict(operationalMode="IW"))
+    assert message.data["sensor_mode"] == "IW"
+
+
+def test_metadata_without_a_field_to_rename_is_published(tmp_path):
+    """Test that a message is published when its metadata does not have the field to rename, eg for another product."""
+    message = _published_with_renamed_fields(_hh_archive(tmp_path), dict(sensor="sar"))
+    assert "sensor_mode" not in message.data
+
+
 def test_unpacking_archives_of_inferred_formats(tmp_path):
     """Test that the format of the archives can be inferred from their names, as providers use different ones."""
     zip_archive = tmp_path / "scene_hv.zip"
@@ -416,6 +428,15 @@ def _published_message(paths, data_config, message_settings=None):
                                       dict(publisher_config=dict(nameservers=False, port=1979),
                                            message_config=message_settings,
                                            data_config=data_config))
+    return Message.decode(messages[0])
+
+
+def _published_with_renamed_fields(path, metadata):
+    """Publish the path with its metadata, renaming operationalMode to sensor_mode, and return the message."""
+    message_settings = dict(subject="/segment/sar/", rename=dict(operationalMode="sensor_mode"))
+    with patched_publisher() as messages:
+        file_publisher_from_generator([(path, metadata)], dict(publisher_config=dict(nameservers=False, port=1979),
+                                                               message_config=message_settings))
     return Message.decode(messages[0])
 
 

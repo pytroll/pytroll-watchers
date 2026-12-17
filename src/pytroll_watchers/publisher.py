@@ -126,6 +126,7 @@ def _create_message(file_item, file_metadata, config):
 
     aliases = message_parameters.pop("aliases", {})
     apply_aliases(aliases, message_data)
+    rename_fields(message_parameters.pop("rename", {}), message_data)
 
     message_parameters["data"].update(message_data)
     message_parameters["subject"] = message_parameters["subject"].format(**message_parameters["data"])
@@ -279,6 +280,19 @@ def apply_aliases(aliases, metadata):
     for key, val in metadata.items():
         if key in aliases:
             metadata[key] = aliases[key].get(val, val)
+
+
+def rename_fields(new_names, metadata):
+    """Rename fields of the metadata.
+
+    Args:
+        new_names: the new name of each field to rename. For example `{"operationalMode": "sensor_mode"}` will rename
+            the `operationalMode` field to `sensor_mode`. Fields missing from the metadata are ignored.
+        metadata: the metadata to fix
+    """
+    for field, new_name in new_names.items():
+        if field in metadata:
+            metadata[new_name] = metadata.pop(field)
 
 
 def fix_times(info):
